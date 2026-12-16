@@ -1,15 +1,19 @@
 /* ISM – THE GAME – Hauptlogik */
-const SAVE_KEY = "ism_save_v3";
+const SAVE_KEY = "ism_save_v4";
 const TILE_SIZE = 32;
 
-const DEFAULT_FLAGS = { management: false, visitor: false, hr: false, roles: false, raci: false, access: false, it: false, supplier: false, soa: false, physical: false, bia: false, kpi: false };
+const DEFAULT_FLAGS = { management: false, visitor: false, hr: false, roles: false, raci: false, access: false, it: false, supplier: false, soa: false, physical: false, bia: false, kpi: false, qm: false, bcm: false, privacy: false, audit: false, cert2: false };
 
 const state = {
   char: null,
   company: null,
   xp: 0,
   flags: { ...DEFAULT_FLAGS, dumpster: false },
+  norms: { ism: true, qm: false, bcm: false, privacy: false },
   deployed: {}, // action-item id -> true
+  storage: {}, // mapId -> [{type, note}]
+  findings: [], // Audit-Differenzen
+  auditAreas: [], // geprüfte Bereiche
   docs: [], // [{type, payload}]
   localReplies: [], // Demo-Modus: simulierte Mail-Antworten
   kpiData: null,
@@ -81,6 +85,15 @@ const ALL_ITEMS = [
   { id: "drp", emoji: "🚨", name: "Notfallhandbuch-Vorlage", grants: "physical", req: ["bia"], desc: "Incident-Response- und Notfallpläne. Braucht die BIA." },
 ];
 
+/* Audit-Bereiche für den Map Manager + deterministische Differenzen je Bereich */
+const AUDIT_AREAS = [
+  { id: "outside", name: "Außenbereich & Gebäudehülle", finding: { text: "Mülltonne mit Papierabfall steht außerhalb des kontrollierten Bereichs – Vernichtungsnachweis (DIN 66399) fehlt.", requires: "shredder", reqLabel: "Action-Item 'DIN-66399-Aktenvernichtung' verbauen" } },
+  { id: "lobby", name: "Foyer / Besucherlenkung", finding: { text: "Besucherbadges: Rückgabeprotokoll für 2 Besucher lückenhaft.", requires: "badges", reqLabel: "Action-Item 'Besucher-Badge-System' verbauen" } },
+  { id: "floor1", name: "Management, HR & Rollen", finding: { text: "Richtlinie: Passwort-Regel wird in der Praxis nicht durchgesetzt (Stichprobe ergab 12-Zeichen-Grenze ungeprüft).", requires: "2fa", reqLabel: "Action-Item '2FA für alle Accounts' verbauen" } },
+  { id: "floor2", name: "IT, Einkauf & ISMS-Ablage", finding: { text: "Schwachstellen-Management: Patch-Stand einiger Systeme nicht nachweisbar dokumentiert.", requires: "vuln", reqLabel: "Action-Item 'Schwachstellen-Management' verbauen" } },
+  { id: "serverroom", name: "Serverraum (physische Sicherheit)", finding: { text: "Zutrittsprotokoll: Der Wartungstechniker von Tag 1 wurde ohne Nachregistrierung geführt.", requires: null, reqLabel: "Zutrittsprotokoll nachtragen (Maßnahme umsetzen)" } },
+];
+
 const DOC_DEFS = {
   policy: { name: "Informationssicherheits-Richtlinie", file: "Informationssicherheits-Richtlinie.docx" },
   supplier: { name: "Lieferantenbogen", file: "Lieferantenbogen.docx" },
@@ -90,12 +103,16 @@ const DOC_DEFS = {
   roles: { name: "Rollenkonzept", file: "Rollenkonzept.docx" },
   raci: { name: "RACI-Matrix", file: "RACI-Matrix.docx" },
   access: { name: "Zugriffsrichtlinie", file: "Zugriffsrichtlinie.docx" },
+  qmanual: { name: "QM-Handbuch (ISO 9001)", file: "QM-Handbuch.docx" },
+  bcm: { name: "BCM-Notfallplan (ISO 22301)", file: "BCM-Notfallplan.docx" },
+  privacy: { name: "Datenschutz-Verarbeitungsübersicht", file: "Datenschutz-Verarbeitungsuebersicht.docx" },
+  audit: { name: "Interner Auditbericht", file: "Auditbericht.docx" },
   bia: { name: "Business Impact Analyse", file: "Business-Impact-Analyse.docx" },
   kpi: { name: "KPI-Report", file: "KPI-Report.docx" },
 };
 
 const $ = (id) => document.getElementById(id);
-const screens = ["screen-title", "screen-char", "screen-scope", "screen-game", "screen-inventory", "screen-docs", "screen-inbox"];
+const screens = ["screen-title", "screen-char", "screen-scope", "screen-game", "screen-inventory", "screen-audit", "screen-docs", "screen-inbox"];
 let currentScreen = "screen-title";
 let backendOnline = null; // null = unbekannt, true/false nach Check
 
@@ -201,11 +218,16 @@ $("btn-scope-confirm").addEventListener("click", () => {
   state.company = { name, industry, size };
   state.xp = 0;
   state.flags = { ...DEFAULT_FLAGS, dumpster: false };
+  state.norms = { ism: true, qm: $("norm-qm").checked, bcm: $("norm-bcm").checked, privacy: $("norm-privacy").checked };
   state.deployed = {};
+  state.storage = {};
+  state.findings = [];
+  state.auditAreas = [];
   state.docs = [];
   state.localReplies = [];
   state.kpiData = null;
-  toast(`Willkommen bei ${name}! Branche: ${INDUSTRIES[industry].label}, Größe: ${SIZES[size].label}`);
+  const normCount = 1 + (state.norms.qm ? 1 : 0) + (state.norms.bcm ? 1 : 0) + (state.norms.privacy ? 1 : 0);
+  toast(`Willkommen bei ${name}! Branche: ${INDUSTRIES[industry].label}, Größe: ${SIZES[size].label} – Integriertes Management mit ${normCount} Norm${normCount > 1 ? "en" : ""}: schwieriger, aber mehr Wert.`);
   const spawn = findSpawn("outside");
   startGame("outside", spawn.x, spawn.y);
 });
@@ -612,8 +634,43 @@ const CONTENT = {
   /* --- HR: Richtlinie --- */
   hr(content) {
     if (gated(content, "management", "Ohne Management-Freigabe kann HR nicht arbeiten.")) return;
-    if (state.flags.hr && state.flags.roles) {
-      dialogue(content, "🧑‍💼 HR-Leitung", "Richtlinie und Rollenkonzept stehen. Die Rollenzuweisung erfolgt am Organigramm (flur unten).");
+    if (state.flags.hr && state.flags.roles && (!state.norms.privacy || state.flags.privacy)) {
+      dialogue(content, "🧑‍💼 HR-Leitung", "Richtlinie, Rollenkonzept" + (state.norms.privacy ? " und Datenschutz-Übersicht" : "") + " stehen. Die Rollenzuweisung erfolgt am Organigramm (Flur unten).");
+      return;
+    }
+    /* Stufe 3: Datenschutz-Verarbeitungsübersicht (nur bei ISO 27701) */
+    if (state.flags.hr && state.flags.roles && state.norms.privacy) {
+      dialogue(content, "🧑‍💼 HR-Leitung", "Sie haben ISO 27701 gewählt – also Privacy integriert! Erfassen Sie die Datenkategorien, die wir verarbeiten:");
+      const pbox = document.createElement("div");
+      pbox.className = "checklist";
+      const cats = [
+        "Kundendaten (Verträge, Rechnungen)",
+        "Mitarbeitendendaten (Personalakten, Gehalt)",
+        "Bewerberdaten (Bewerbungsunterlagen)",
+        "Zugangsdaten & Logdaten (IT-Systeme)",
+        "Besucherdaten (Protokolle vom Empfang)",
+      ];
+      cats.forEach((text) => {
+        const label = document.createElement("label");
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        label.appendChild(cb);
+        label.appendChild(document.createTextNode(text));
+        pbox.appendChild(label);
+      });
+      content.appendChild(pbox);
+      choices(content, [{
+        label: "📤 Datenschutz-Verarbeitungsübersicht finalisieren",
+        action: () => {
+          const chosen = [...pbox.querySelectorAll("input:checked")].map((cb) => cb.parentElement.textContent.trim());
+          if (chosen.length < 3) { toast("Mindestens 3 Datenkategorien erfassen.", true); return; }
+          dialogue(content, "🧑‍💼 HR-Leitung", "Verarbeitungsübersicht dokumentiert – Basis für das Verzeichnis der Verarbeitungstätigkeiten (Art. 30 DSGVO).");
+          registerDoc("privacy", { categories: chosen });
+          state.flags.privacy = true;
+          xpFor("check", 90);
+          done(content);
+        },
+      }]);
       return;
     }
     if (!state.flags.hr) {
@@ -714,7 +771,7 @@ const CONTENT = {
         dialogue(content, "🧑‍💼 HR-Leitung", "Rollenkonzept dokumentiert. Ordnen Sie die Rollen jetzt am Organigramm im Flur konkreten Aufgaben zu – daraus wird die RACI-Matrix.");
         state.flags.roles = true;
         xpFor("check", 75);
-        done(content, "Weiter am Organigramm (im Flur): Rollen zuweisen → RACI-Matrix.");
+        done(content, state.norms.privacy ? "Weiter bei HR: Datenschutz-Verarbeitungsübersicht (ISO 27701). Danach Organigramm → RACI." : "Weiter am Organigramm (im Flur): Rollen zuweisen → RACI-Matrix.");
       },
     }]);
   },
@@ -1168,11 +1225,182 @@ const CONTENT = {
     dialogue(content, "🛠️ Technik-Workshop", `Umgesetzte Maßnahmen: ${deployedCount} von ${ALL_ITEMS.length}. Verbuchte Maßnahmen fließen später in den KPI-Report ein.`);
   },
 
+  /* --- QMB: Qualitätsmanagement (ISO 9001, nur wenn Norm gewählt) --- */
+  qmb(content) {
+    if (!state.norms.qm) {
+      dialogue(content, "📐 QMB", "Qualitätsmanagement? Das haben Sie bei Spielstart nicht als Norm gewählt – ohne ISO 9001 brauche ich Sie nicht. (Neustart mit Normenauswahl möglich)");
+      return;
+    }
+    if (gated(content, "management", "Ohne Management-Freigabe kein integriertes Managementsystem.")) return;
+    if (state.flags.qm) {
+      dialogue(content, "📐 QMB", "QM-Handbuch steht. Bei der Zertifizierung prüfe ich die Integration mit Ihrem ISMS.");
+      return;
+    }
+    dialogue(content, "📐 QMB", "ISO 9001 dazu – gut, dann integrieren wir! Wählen Sie die Qualitätsgrundsätze fürs QM-Handbuch (mind. 3):");
+    const box = document.createElement("div");
+    box.className = "checklist";
+    const principles = [
+      "Kundenorientierung",
+      "Führungsstärke & klare Verantwortung",
+      "Prozessorientierter Ansatz",
+      "Verbesserung (PDCA-Zyklus)",
+      "Faktenbasierte Entscheidungen",
+      "Lieferantenbeziehungen",
+    ];
+    principles.forEach((text) => {
+      const label = document.createElement("label");
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      label.appendChild(cb);
+      label.appendChild(document.createTextNode(text));
+      box.appendChild(label);
+    });
+    content.appendChild(box);
+    choices(content, [{
+      label: "📤 QM-Handbuch finalisieren",
+      action: () => {
+        const chosen = [...box.querySelectorAll("input:checked")].map((cb) => cb.parentElement.textContent.trim());
+        if (chosen.length < 3) { toast("Mindestens 3 Qualitätsgrundsätze nötig.", true); return; }
+        dialogue(content, "📐 QMB", "QM-Handbuch dokumentiert – gemeinsame Dokumentenlenkung, gemeinsame Audits, eine Risikobewertung für Qualität UND Informationssicherheit. Das ist integriertes Management!");
+        registerDoc("qmanual", { principles: chosen });
+        state.flags.qm = true;
+        xpFor("check", 90);
+        done(content);
+      },
+    }]);
+  },
+
+  /* --- Externe(r) Auditor/in: Zertifizierungsprüfung (Level 2) --- */
+  externalaudit(content) {
+    if (gated(content, "audit", "Die externe Zertifizierung braucht erst das abgeschlossene interne Audit (🗺️ Auditplan im HUD).")) return;
+    if (state.flags.cert2) {
+      dialogue(content, "🎓 Auditor/in", "Zertifiziert! Das Zertifikat gilt 3 Jahre – dann Wiederholungsaudit.");
+      const reward = document.createElement("img");
+      reward.src = "assets/certificate.png";
+      reward.className = "reward-img";
+      content.appendChild(reward);
+      return;
+    }
+    const missing = [];
+    if (state.norms.qm && !state.flags.qm) missing.push("QM-Handbuch (QMB, 1. OG)");
+    if (state.norms.bcm && !state.flags.bcm) missing.push("BCM-Notfallplan (Krisenstab)");
+    if (state.norms.privacy && !state.flags.privacy) missing.push("Datenschutz-Verarbeitungsübersicht (HR)");
+    if (state.findings.some((f) => !f.closed)) missing.push("geschlossene Differenzen aus dem internen Audit");
+    if (missing.length) {
+      dialogue(content, "🎓 Auditor/in", "Bevor ich zertifiziere, fehlt noch: " + missing.join(", ") + ". Mehr Normen, mehr Pflicht – so ist das im integrierten Management. Nacharbeiten, dann komme ich wieder!");
+      return;
+    }
+    dialogue(content, "🎓 Auditor/in", "Ich habe alles geprüft: Scope, SoA, RACI, Richtlinien, physische Sicherheit, Auditergebnisse" + (state.norms.qm ? ", QM-Handbuch" : "") + (state.norms.bcm ? ", BCM-Notfallplan" : "") + (state.norms.privacy ? ", Datenschutz-Übersicht" : "") + ". Die Integration stimmt – ich erteile die Zertifizierung. Herzlichen Glückwunsch!");
+    const reward = document.createElement("img");
+    reward.src = "assets/certificate.png";
+    reward.className = "reward-img";
+    reward.alt = "Zertifikat";
+    content.appendChild(reward);
+    state.flags.cert2 = true;
+    addXp(200);
+    done(content, "🏆 Level 2 abgeschlossen: integriertes Managementsystem zertifiziert!");
+  },
+
+  /* --- Bereichs-Ablage: Dokumentenlenkung --- */
+  storage(content) {
+    const mapId = state.map;
+    const areaName = world[mapId].name;
+    const stored = state.storage[mapId] || [];
+    dialogue(content, "🗄️ Ablage", `Dokumentenlenkung für: ${areaName}. Hier legst du Dokumente dieses Bereichs ab, rufst sie ab oder änderst sie (mit Änderungshistorie).`);
+    const box = document.createElement("div");
+    box.className = "checklist";
+    state.docs.forEach((doc) => {
+      const row = document.createElement("div");
+      row.style.margin = "8px 0";
+      const isHere = stored.some((e) => e.type === doc.type);
+      row.innerHTML = `<strong>${DOC_DEFS[doc.type].name}</strong> ${isHere ? "– liegt hier" : ""}`;
+      const btn = document.createElement("button");
+      btn.className = "btn-small";
+      btn.textContent = isHere ? "📂 Ablegen aus diesem Bereich" : "📥 Hier ablegen";
+      btn.addEventListener("click", () => {
+        if (isHere) {
+          state.storage[mapId] = stored.filter((e) => e.type !== doc.type);
+          toast("Dokument zurück in den Zentralbestand geholt.");
+        } else {
+          state.storage[mapId] = [...stored, { type: doc.type, note: "" }];
+          toast(`${DOC_DEFS[doc.type].name} in ${areaName} abgelegt.`);
+        }
+        save();
+        closeOverlay();
+      });
+      row.appendChild(btn);
+      const edit = document.createElement("button");
+      edit.className = "btn-small";
+      edit.textContent = "✏️ Ändern";
+      edit.addEventListener("click", () => {
+        const note = prompt("Änderungsnotiz (Dokumentenlenkung):", "Überarbeitung nach Audit");
+        if (note === null) return;
+        const target = state.docs.find((d) => d.type === doc.type);
+        if (!target) return;
+        target.payload.changeLog = [...(target.payload.changeLog || []), `Geändert (${new Date().toLocaleDateString("de-DE")}): ${note}`];
+        const versionMatch = (target.payload.version || "1.0").split(".");
+        target.payload.version = `${versionMatch[0]}.${Number(versionMatch[1] || 0) + 1}`;
+        save();
+        toast(`${DOC_DEFS[doc.type].name} geändert – Version ${target.payload.version}, Änderungshistorie ergänzt.`);
+        closeOverlay();
+      });
+      row.appendChild(edit);
+      box.appendChild(row);
+    });
+    if (!state.docs.length) box.innerHTML = "<p class='hint'>Noch keine Dokumente erstellt.</p>";
+    content.appendChild(box);
+  },
+
   /* --- Krisenstab: BIA --- */
   bia(content) {
     if (gated(content, "supplier", "Der Krisenstab wartet auf die Lieferanten- und Sicherheitsprüfung.")) return;
     if (state.flags.bia) {
-      dialogue(content, "📈 Krisenstab", "Die BIA ist abgeschlossen. Jetzt die Kennzahlen bei der IT abholen (eintippen oder per Mail anfragen) und den KPI-Report erstellen.");
+      if (state.norms.bcm && !state.flags.bcm) {
+        dialogue(content, "📈 Krisenstab-Leiterin", "Gute BIA – aber Sie haben ISO 22301 gewählt: Der BCM-Notfallplan fehlt noch. Wählen Sie die Schadensszenarien und Maßnahmen:");
+        const cbox = document.createElement("div");
+        cbox.className = "checklist";
+        const scen = [
+          ["fire", "Brand im Serverraum → Notstrom & Löschsystem, Ausweichrechenzentrum"],
+          ["cyber", "Ransomware-Angriff → Backups offline, Wiederanlauf-Konzept"],
+          ["power", "Stromausfall > 4h → USV, Notfallkommunikation per Funk"],
+          ["flood", "Wasserschaden Büro → Homeoffice-Regelung, Ersatzbüro"],
+        ];
+        scen.forEach(([id, text]) => {
+          const label = document.createElement("label");
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.dataset.sc = id;
+          label.appendChild(cb);
+          label.appendChild(document.createTextNode(text));
+          cbox.appendChild(label);
+        });
+        content.appendChild(cbox);
+        choices(content, [{
+          label: "📤 BCM-Notfallplan finalisieren",
+          action: () => {
+            const chosen = [...cbox.querySelectorAll("input:checked")];
+            if (chosen.length < 3) { toast("Mindestens 3 Szenarien mit Maßnahmen definieren.", true); return; }
+            const texts = {
+              fire: "Brand im Serverraum – Notstrom & Löschsystem, Ausweichrechenzentrum",
+              cyber: "Ransomware – Backups offline, Wiederanlauf-Konzept",
+              power: "Stromausfall > 4h – USV, Notfallkommunikation",
+              flood: "Wasserschaden – Homeoffice-Regelung, Ersatzbüro",
+            };
+            const scenarios = chosen.map((cb) => {
+              const text = texts[cb.dataset.sc];
+              const [name, measure] = text.split(" – ");
+              return { name, measure };
+            });
+            dialogue(content, "📈 Krisenstab-Leiterin", "BCM-Notfallplan dokumentiert – auf Basis Ihrer BIA, gepflegt über die Notfall-Rolle in der RACI-Matrix. Sauber integriert!");
+            registerDoc("bcm", { scenarios });
+            state.flags.bcm = true;
+            xpFor("check", 90);
+            done(content, "Jetzt die Kennzahlen bei der IT abholen → KPI-Report.");
+          },
+        }]);
+        return;
+      }
+      dialogue(content, "📈 Krisenstab", "Die BIA ist abgeschlossen" + (state.norms.bcm ? " inkl. BCM-Notfallplan" : "") + ". Jetzt die Kennzahlen bei der IT abholen (eintippen oder per Mail anfragen) und den KPI-Report erstellen.");
       return;
     }
     if (!state.flags.physical || !state.flags.soa) {
@@ -1240,7 +1468,12 @@ function renderQuestLog() {
     ["physical", "🧯 Physische Checks im Serverraum abschließen"],
     ["bia", "📈 Business Impact Analyse abschließen"],
     ["kpi", "📊 KPI-Report mit IT-Kennzahlen & Vorfällen erstellen (IT)"],
-  ];
+    ["qm", state.norms && state.norms.qm ? "📐 QM-Handbuch beim QMB erstellen (ISO 9001)" : null],
+    ["privacy", state.norms && state.norms.privacy ? "🛡️ Datenschutz-Verarbeitungsübersicht bei HR (ISO 27701)" : null],
+    ["bcm", state.norms && state.norms.bcm ? "🚨 BCM-Notfallplan beim Krisenstab (ISO 22301)" : null],
+    ["audit", "🔍 Internes Audit durchführen & Differenzen schließen (🗺️ Auditplan)"],
+    ["cert2", "🎓 Externe Zertifizierung beim Auditor/in bestehen (2. OG)"],
+  ].filter(Boolean);
   log.innerHTML = "<h3>📋 Questlog</h3>" + quests.map(
     ([f, text]) => `<li class="${state.flags[f] ? "done" : ""}">${text}</li>`
   ).join("");
@@ -1278,6 +1511,107 @@ function renderInventory() {
   });
   if (!docsBox.children.length) {
     docsBox.innerHTML = "<p class='hint'>Noch keine Dokumente erstellt.</p>";
+  }
+}
+
+/* ---------------- Auditplan (Map Manager) ---------------- */
+$("btn-audit").addEventListener("click", () => {
+  if (!state.flags.kpi) { toast("Der Auditplan öffnet sich, sobald der KPI-Report erstellt ist (Level-1-Abschluss).", true); return; }
+  renderAudit();
+  show("screen-audit");
+});
+$("btn-audit-back").addEventListener("click", () => show("screen-game"));
+
+function renderAudit() {
+  const box = $("audit-content");
+  box.innerHTML = "";
+  const intro = document.createElement("div");
+  intro.className = "dialogue";
+  intro.innerHTML = `<div class="text">${state.flags.audit ? "Internes Audit läuft/abgeschlossen. Differenzen schließen, dann externe Zertifizierung beim Auditor (2. OG)." : "Wähle die Teilbereiche für das interne Audit und starte. Jeder Bereich enthält genau eine typische Differenz (Abweichung)."}</div>`;
+  box.appendChild(intro);
+
+  if (!state.auditAreas.length) {
+    const areaBox = document.createElement("div");
+    areaBox.className = "checklist";
+    AUDIT_AREAS.forEach((area) => {
+      const label = document.createElement("label");
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.dataset.area = area.id;
+      cb.checked = true;
+      label.appendChild(cb);
+      label.appendChild(document.createTextNode(area.name + " – " + world[area.id].name));
+      areaBox.appendChild(label);
+    });
+    box.appendChild(areaBox);
+    const startBtn = document.createElement("button");
+    startBtn.className = "btn";
+    startBtn.textContent = "🔍 Internes Audit starten";
+    startBtn.addEventListener("click", () => {
+      const selected = [...areaBox.querySelectorAll("input:checked")].map((cb) => cb.dataset.area);
+      if (!selected.length) { toast("Mindestens einen Bereich wählen.", true); return; }
+      state.auditAreas = selected;
+      state.findings = AUDIT_AREAS.filter((a) => selected.includes(a.id)).map((a) => ({
+        area: a.id,
+        areaName: a.name,
+        text: a.finding.text,
+        requires: a.finding.requires,
+        reqLabel: a.finding.reqLabel,
+        closed: false,
+      }));
+      addXp(30);
+      toast(`Audit in ${selected.length} Bereich${selected.length > 1 ? "en" : ""} durchgeführt – ${state.findings.length} Differenz(en) dokumentiert.`);
+      save();
+      renderAudit();
+    });
+    box.appendChild(startBtn);
+    return;
+  }
+
+  /* Findings-Liste */
+  state.findings.forEach((finding, idx) => {
+    const card = document.createElement("div");
+    card.className = "item-card" + (finding.closed ? " deployed" : "");
+    const reqOk = !finding.requires || state.deployed[finding.requires];
+    const status = finding.closed
+      ? `<p class="item-status done">✔ Differenz geschlossen (Maßnahme wirksam)</p>`
+      : reqOk
+        ? `<p class="item-status ok">Maßnahme möglich: ${finding.reqLabel}</p>`
+        : `<p class="item-status warn">⚠ Voraussetzung: ${finding.reqLabel}</p>`;
+    card.innerHTML = `<h3>🔎 ${finding.areaName}</h3><p>${finding.text}</p>${status}`;
+    if (!finding.closed && reqOk) {
+      const btn = document.createElement("button");
+      btn.className = "btn-small";
+      btn.style.margin = "8px 0 0";
+      btn.textContent = "🔧 Maßnahme umsetzen & Differenz schließen";
+      btn.addEventListener("click", () => {
+        finding.closed = true;
+        addXp(40);
+        toast("Differenz geschlossen. Wirksamkeit wird im nächsten Audit geprüft.");
+        save();
+        checkAuditComplete();
+        renderAudit();
+      });
+      card.appendChild(btn);
+    }
+    box.appendChild(card);
+  });
+
+  const summary = document.createElement("p");
+  summary.className = "hint";
+  summary.textContent = `Geprüfte Bereiche: ${state.auditAreas.length} · Offene Differenzen: ${state.findings.filter((f) => !f.closed).length}`;
+  box.appendChild(summary);
+}
+
+function checkAuditComplete() {
+  if (state.flags.audit) return;
+  if (state.findings.length && state.findings.every((f) => f.closed)) {
+    state.flags.audit = true;
+    registerDoc("audit", {
+      areas: state.auditAreas.map((id) => AUDIT_AREAS.find((a) => a.id === id).name),
+      findings: state.findings.map((f) => ({ area: f.areaName, text: f.text, status: "geschlossen – Maßnahme umgesetzt" })),
+    });
+    toast("📋 Interner Auditbericht erstellt. Jetzt zur externen Zertifizierung: Auditor/in (2. OG)!");
   }
 }
 
