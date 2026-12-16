@@ -1,6 +1,8 @@
+import hashlib
 import io
 import json
 import os
+import time
 
 from docx import Document
 from docx.shared import Pt
@@ -10,6 +12,10 @@ app = Flask(__name__, static_folder="static", static_url_path="")
 
 DOCS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "generated_docs")
 os.makedirs(DOCS_DIR, exist_ok=True)
+
+LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gamelog")
+LOG_FILE = os.path.join(LOG_DIR, "audit.jsonl")
+os.makedirs(LOG_DIR, exist_ok=True)
 
 
 def _base_doc(title, meta):
@@ -316,6 +322,74 @@ def _audit_doc(payload):
     return doc
 
 
+def _gap_doc(payload):
+    doc = _base_doc("Gap-Analyse (Ist-Soll-Vergleich zur ISO/IEC 27001)", payload)
+    doc.add_heading("Vorgehen", level=1)
+    doc.add_paragraph(
+        "Anhand der Norm-Checkliste wurde der Ist-Zustand je Kontrolle bewertet: "
+        "erfüllt, teilweise erfüllt oder Lücke (fehlt). Aus jeder Lücke wurde eine "
+        "Maßnahme im Maßnahmenplan abgeleitet."
+    )
+    doc.add_heading("Bewertung", level=1)
+    table = doc.add_table(rows=1, cols=3)
+    table.style = "Light Grid Accent 1"
+    headers = ["Kontrolle", "Ist-Bewertung", "Maßnahme (Lücke geschlossen durch)"]
+    for i, header in enumerate(headers):
+        table.rows[0].cells[i].text = header
+    for entry in payload.get("entries", []):
+        row = table.add_row().cells
+        row[0].text = entry.get("name", "")
+        row[1].text = entry.get("ist", "")
+        row[2].text = entry.get("measure", "")
+    doc.add_paragraph("")
+    doc.add_paragraph(
+        "Die Gap-Analyse ist die Grundlage für den Maßnahmenplan und wird nach "
+        "Umsetzung der Maßnahmen und vor dem Audit aktualisiert (PDCA-Zyklus)."
+    )
+    return doc
+
+
+def _protocol_doc(payload):
+    doc = _base_doc("Meeting-Protokoll: Geschäftsführungs-Meeting (ISMS-Kickoff)", payload)
+    doc.add_heading("Teilnehmende", level=1)
+    for attendee in payload.get("attendees", ["Geschäftsführung", "ISM-Manager/in"]):
+        doc.add_paragraph(attendee, style="List Bullet")
+    doc.add_heading("Agenda / Präsentationspunkte", level=1)
+    for slide in payload.get("slides", []):
+        doc.add_paragraph(slide, style="List Number")
+    doc.add_heading("Beschlüsse", level=1)
+    for decision in payload.get("decisions", ["Freigabe und Budget für den ISMS-Aufbau erteilt."]):
+        doc.add_paragraph(decision, style="List Bullet")
+    doc.add_paragraph("")
+    doc.add_paragraph(
+        "Protokoll wurde automatisch erstellt und ist Teil des unveränderlichen "
+        "Spiel-Logs (Dokumentenlenkung)."
+    )
+    return doc
+
+
+def _review_doc(payload):
+    doc = _base_doc("Jahresüberprüfung – Dokumenten-Review", payload)
+    doc.add_heading("Geprüfte Dokumente", level=1)
+    table = doc.add_table(rows=1, cols=3)
+    table.style = "Light Grid Accent 1"
+    headers = ["Dokument", "Aktuell?", "Anmerkung"]
+    for i, header in enumerate(headers):
+        table.rows[0].cells[i].text = header
+    for entry in payload.get("reviews", []):
+        row = table.add_row().cells
+        row[0].text = entry.get("name", "")
+        row[1].text = entry.get("ok", "")
+        row[2].text = entry.get("note", "")
+    doc.add_paragraph("")
+    doc.add_paragraph(
+        "Die jährliche Überprüfung prüft Aktualität, Zugriffszeiten (RTO aus der BIA) "
+        "und Wiederherstellbarkeit (Backups/USV). Ergebnis ist dokumentenpflichtig "
+        "(ISO/IEC 27001 Kap. 9.3 – Management Review)."
+    )
+    return doc
+
+
 def _kpi_doc(payload):
     doc = _base_doc("KPI-Report Informationssicherheit", payload)
     doc.add_heading("Kennzahlen", level=1)
@@ -355,6 +429,9 @@ GENERATORS = {
     "qmanual": ("QM-Handbuch.docx", _qmanual_doc),
     "bcm": ("BCM-Notfallplan.docx", _bcm_doc),
     "privacy": ("Datenschutz-Verarbeitungsuebersicht.docx", _privacy_doc),
+    "gap": ("Gap-Analyse.docx", _gap_doc),
+    "protocol": ("Meeting-Protokoll.docx", _protocol_doc),
+    "review": ("Jahresueberpruefung.docx", _review_doc),
     "audit": ("Auditbericht.docx", _audit_doc),
     "kpi": ("KPI-Report.docx", _kpi_doc),
 }
@@ -461,6 +538,58 @@ def inbox():
                 r = json.load(handle)
                 messages.append({"from": r.get("from"), "subject": r.get("subject"), "text": r.get("text")})
     return jsonify({"messages": messages})
+
+
+def _read_log():
+    entries = []
+    if not os.path.exists(LOG_FILE):
+        return entries
+    with open(LOG_FILE, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if line:
+                try:
+                    entries.append(json.loads(line))
+                except json.JSONDecodeError:
+                    pass
+    return entries
+
+
+@app.route("/api/log/append", methods=["POST"])
+def log_append():
+    """Unveränderbares Spiel-Log: append-only, hash-geketted (sha256 über Eintrag + Vorgänger-Hash)."""
+    body = request.get_json(silent=True) or {}
+    entries = _read_log()
+    prev_hash = entries[-1]["hash"] if entries else "GENESIS"
+    entry = {
+        "id": len(entries) + 1,
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "actor": body.get("actor", "unbekannt"),
+        "role": body.get("role", "unbekannt"),
+        "event": body.get("event", ""),
+        "details": body.get("details", ""),
+    }
+    entry_hash = hashlib.sha256((prev_hash + json.dumps(entry, ensure_ascii=False, sort_keys=True)).encode("utf-8")).hexdigest()
+    entry["hash"] = entry_hash
+    entry["prevHash"] = prev_hash
+    with open(LOG_FILE, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    return jsonify(entry)
+
+
+@app.route("/api/log", methods=["GET"])
+def log_get():
+    entries = _read_log()
+    valid = True
+    prev = "GENESIS"
+    for entry in entries:
+        check = {k: v for k, v in entry.items() if k not in ("hash", "prevHash")}
+        expected = hashlib.sha256((prev + json.dumps(check, ensure_ascii=False, sort_keys=True)).encode("utf-8")).hexdigest()
+        if entry.get("prevHash") != prev or entry.get("hash") != expected:
+            valid = False
+            break
+        prev = entry["hash"]
+    return jsonify({"entries": entries, "chainValid": valid})
 
 
 if __name__ == "__main__":

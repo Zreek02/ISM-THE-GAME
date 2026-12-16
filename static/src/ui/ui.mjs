@@ -1,12 +1,13 @@
 /* ISM – THE GAME: DOM-UI (Screens, Overlay, Menüs) */
 import {
-  state, save, registerDoc, DOC_DEFS, ALL_ITEMS, AUDIT_AREAS, bus,
+  state, save, registerDoc, updateDoc, checkAchievements, appendLog,
+  ACHIEVEMENTS, DOC_DEFS, ALL_ITEMS, AUDIT_AREAS, bus,
 } from "../core/state.mjs";
 import { world } from "../data/maps.mjs";
 
 export const $ = (id) => document.getElementById(id);
 
-const screens = ["screen-title", "screen-char", "screen-scope", "screen-game", "screen-inventory", "screen-audit", "screen-docs", "screen-inbox"];
+const screens = ["screen-title", "screen-char", "screen-intro", "screen-scope", "screen-game", "screen-inventory", "screen-audit", "screen-docs", "screen-inbox", "screen-role", "screen-achievements", "screen-logbook"];
 let currentScreen = "screen-title";
 let backendOnline = null;
 let openHandler = null; // wird von main registriert: openHandler(action, title)
@@ -44,6 +45,7 @@ export function closeOverlay() {
   $("overlay").classList.add("hidden");
   bus.emit("overlay-close");
   save();
+  checkAchievements();
 }
 export function overlayContent() { return $("overlay-content"); }
 
@@ -101,6 +103,8 @@ export function renderQuestLog() {
   const log = $("quest-log");
   const quests = [
     ["management", "👔 Freigabe beim Management erhalten"],
+    ["norms", "📚 Norm-Kataloge in der Bibliothek abholen (1. OG)"],
+    ["gap", "📊 Gap-Analyse (Ist-Soll) in der ISMS-Ablage durchführen"],
     ["visitor", "🛎️ Besucher-Protokoll am Empfang erstellen"],
     ["hr", "🧑‍💼 Sicherheitsrichtlinie mit HR erstellen"],
     ["roles", "🧭 Rollenkonzept bei HR definieren"],
@@ -335,6 +339,206 @@ async function mailDoc(type) {
     toast("Mail-Versand fehlgeschlagen – Demo-Modus aktiv.", true);
   }
 }
+
+/* ---------------- Rollenwechsel & Multi-Account ---------------- */
+$("btn-role").addEventListener("click", () => { renderRole(); show("screen-role"); });
+$("btn-role-back").addEventListener("click", () => show("screen-game"));
+
+function renderRole() {
+  const box = $("role-content");
+  box.innerHTML = "";
+  const roles = [
+    { id: "ism", emoji: "🧑‍💼", name: "ISM-Manager/in", desc: "Hauptrolle: ISMS aufbauen, Dokumente erstellen, Audits planen." },
+    { id: "gf", emoji: "👔", name: "Geschäftsführung", desc: "Freigaben & Akzeptanzen: Richtlinie genehmigen, RACI-Rollen annehmen, Jahres-Review." },
+    { id: "staff", emoji: "🧑‍🎓", name: "Mitarbeiter/in", desc: "Awareness: Phishing-Simulation & Social-Engineering-Minigames." },
+  ];
+  roles.forEach((r) => {
+    const card = document.createElement("div");
+    card.className = "role-card" + (state.role === r.id ? " active" : "");
+    card.innerHTML = `<h3>${r.emoji} ${r.name} ${state.role === r.id ? "– <span style='color:#2ea043'>aktiv</span>" : ""}</h3><p>${r.desc}</p>`;
+    const btn = document.createElement("button");
+    btn.className = "btn-small";
+    btn.textContent = state.role === r.id ? "🔄 Aktuell gespielt" : "🎭 Rolle übernehmen";
+    btn.addEventListener("click", () => {
+      state.role = r.id;
+      appendLog("Rollenwechsel", `Spielt jetzt als ${r.name}`);
+      toast(`🎭 Rolle: ${r.name}`);
+      save();
+      renderRole();
+    });
+    card.appendChild(btn);
+    box.appendChild(card);
+  });
+
+  /* GF-Aktionen: Freigaben & Akzeptanzen (Real-Life-Consequences) */
+  const gfBox = document.createElement("div");
+  gfBox.className = "role-card";
+  gfBox.innerHTML = "<h3>👔 Offene Freigaben & Akzeptanzen (Geschäftsführung)</h3>";
+  const pending = [];
+  const policy = state.docs.find((d) => d.type === "policy");
+  if (policy && !state.approvals.policy) pending.push({ id: "policy", label: "📄 Informationssicherheits-Richtlinie genehmigen und firmenweit veröffentlichen" });
+  const raci = state.docs.find((d) => d.type === "raci");
+  if (raci && !state.approvals.raci) pending.push({ id: "raci", label: "🧾 RACI-Matrix annehmen (Rollen & Verantwortlichkeiten akzeptieren)" });
+  if (!state.flags.review && state.docs.length >= 5) pending.push({ id: "review", label: "📅 Jahresüberprüfung durchführen: Dokumente auf Aktualität prüfen (Review-Runde)" });
+  if (!pending.length) {
+    gfBox.innerHTML += "<p class='hint'>Keine offenen Punkte. Als GF alles freigegeben. 👍</p>";
+  } else {
+    pending.forEach((item) => {
+      const btn = document.createElement("button");
+      btn.className = "choice";
+      btn.style.marginBottom = "8px";
+      btn.textContent = item.label;
+      btn.addEventListener("click", () => handleApproval(item.id));
+      gfBox.appendChild(btn);
+    });
+  }
+  box.appendChild(gfBox);
+
+  /* Mitarbeiter-Aktionen: Awareness-Minigames */
+  const staffBox = document.createElement("div");
+  staffBox.className = "role-card";
+  staffBox.innerHTML = "<h3>🧑‍🎓 Awareness-Minigames (Mitarbeiter/in)</h3><p class='hint'>Phishing-Erkennung trainieren – Ergebnisse zählen für den KPI 'Schulungsteilnahme' und landen im Log.</p>";
+  const phishBtn = document.createElement("button");
+  phishBtn.className = "btn-small";
+  phishBtn.textContent = "🎣 Phishing-Simulation starten";
+  phishBtn.addEventListener("click", phishingMinigame);
+  staffBox.appendChild(phishBtn);
+  box.appendChild(staffBox);
+}
+
+function handleApproval(id) {
+  if (id === "policy") {
+    const doc = state.docs.find((d) => d.type === "policy");
+    doc.payload.status = "freigegeben (GF)";
+    doc.payload.changeLog = [...(doc.payload.changeLog || []), "Freigabe durch Geschäftsführungs-Rolle: Richtlinie wird allen Mitarbeitenden zur Verfügung gestellt."];
+    state.approvals.policy = true;
+    appendLog("Richtlinie freigegeben", "GF-Richtlinie akzeptiert, aktualisiert und firmenweit veröffentlicht");
+    toast("📄 Richtlinie freigegeben & veröffentlicht – Mitarbeitende erhalten sie per In-Game-Mail-Verteiler.");
+  } else if (id === "raci") {
+    state.approvals.raci = true;
+    appendLog("RACI-Rollen akzeptiert", "Geschäftsführung hat die RACI-Matrix-Rollen angenommen");
+    toast("🧾 RACI-Rollen akzeptiert – Verantwortlichkeiten sind bindend.");
+  } else if (id === "review") {
+    const reviews = state.docs.map((d) => ({
+      name: DOC_DEFS[d.type].name,
+      ok: "aktuell",
+      note: d.payload.version ? `Version ${d.payload.version}` : "Version 1.0 – geprüft, aktuell",
+    }));
+    registerDoc("review", { reviews });
+    state.flags.review = true;
+    appendLog("Jahresüberprüfung", `${reviews.length} Dokumente auf Aktualität, Zugriffszeiten und Wiederherstellbarkeit geprüft – Ergebnis: Review-Dokument`);
+    toast(`📅 Jahresüberprüfung: ${reviews.length} Dokumente geprüft – Review-Dokument erstellt.`);
+  }
+  save();
+  checkAchievements();
+  renderRole();
+}
+
+/* Phishing-Minigame: 3 Mails, eine ist der Phishing-Versuch */
+const PHISH_MAILS = [
+  { sender: "it-service@unternehmen.example", subject: "Wartung: Passwort läuft ab", body: "Ihr Passwort läuft morgen ab. Bitte über das Intranet-Portal (Lesezeichen) ändern.", phish: false },
+  { sender: "it-sicherheit@unternehmens-portal-login.example", subject: "DRINGEND: Konto wird gesperrt!", body: "Klicken Sie JETZT auf den Link, um Ihr Konto zu verifizieren: http://firmen-login-verify.example", phish: true },
+  { sender: "personal@unternehmen.example", subject: "Neue Sicherheitsrichtlinie", body: "Im Anhang die neue Richtlinie. Bitte bis Freitag lesen – Fragen an HR.", phish: false },
+];
+
+function phishingMinigame() {
+  toast("🎣 Phishing-Simulation: Welche Mail ist der Angriff?");
+  const box = $("role-content");
+  box.innerHTML = "";
+  const wrap = document.createElement("div");
+  wrap.className = "role-card";
+  wrap.innerHTML = "<h3>🎣 Posteingang (Simulation)</h3>";
+  PHISH_MAILS.forEach((mail, idx) => {
+    const card = document.createElement("div");
+    card.className = "log-entry";
+    card.innerHTML = `<strong>Von:</strong> ${mail.sender}<br><strong>Betreff:</strong> ${mail.subject}<br>${mail.body}<br>`;
+    const btn = document.createElement("button");
+    btn.className = "btn-small";
+    btn.textContent = "🚩 Diese Mail ist Phishing!";
+    btn.addEventListener("click", () => {
+      if (mail.phish) {
+        state.minigames.phishing += 1;
+        appendLog("Phishing-Simulation", "Mitarbeiter-Rolle hat die Phishing-Mail korrekt erkannt");
+        toast(`✅ Richtig erkannt! (${state.minigames.phishing}/2 für das Achievement)`);
+      } else {
+        appendLog("Phishing-Simulation", "Mitarbeiter-Rolle hat eine legitime Mail als Phishing markiert (Fehlalarm)");
+        toast("❌ Das war eine legitime Mail – Fehlalarm. Tipp: Absender-Domain genau prüfen!", true);
+      }
+      save();
+      checkAchievements();
+      renderRole();
+    });
+    card.appendChild(btn);
+    wrap.appendChild(card);
+  });
+  box.appendChild(wrap);
+}
+
+/* ---------------- Achievements ---------------- */
+$("btn-achievements").addEventListener("click", () => { renderAchievements(); show("screen-achievements"); });
+$("btn-achievements-back").addEventListener("click", () => show("screen-game"));
+
+function renderAchievements() {
+  const box = $("achievements-content");
+  box.innerHTML = "";
+  ACHIEVEMENTS.forEach((a) => {
+    const unlocked = state.achievements.includes(a.id);
+    const card = document.createElement("div");
+    card.className = "item-card" + (unlocked ? " deployed" : " missing");
+    card.innerHTML = `<div class="card-emoji">${unlocked ? "🏆" : "🔒"}</div><h3>${a.name}</h3><p>${a.desc}</p>${unlocked ? '<p class="item-status done">✔ freigeschaltet (+20 XP)</p>' : '<p class="item-status warn">noch offen</p>'}`;
+    box.appendChild(card);
+  });
+}
+
+/* ---------------- Logbuch ---------------- */
+$("btn-logbook").addEventListener("click", async () => { await renderLogbook(); show("screen-logbook"); });
+$("btn-logbook-back").addEventListener("click", () => show("screen-game"));
+
+async function renderLogbook() {
+  const box = $("logbook-content");
+  box.innerHTML = "<p class='hint'>Lade Log …</p>";
+  let entries = state.localLog;
+  let chainValid = null;
+  try {
+    const resp = await fetch("/api/log");
+    if (resp.ok) {
+      const data = await resp.json();
+      entries = data.entries;
+      chainValid = data.chainValid;
+    }
+  } catch (e) { /* Demo-Modus: lokales Log */ }
+  $("log-chain-status").innerHTML = chainValid === null
+    ? "<em>Backend offline – Log lokal (Demo, nicht hash-gesichert)</em>"
+    : chainValid
+      ? "<strong style='color:#2ea043'>✔ Hash-Kette gültig – unverändert</strong>"
+      : "<strong style='color:#f85149'>⚠ HASH-KETTE GEBROCHEN – Manipulation erkannt!</strong>";
+  box.innerHTML = "";
+  if (!entries.length) {
+    box.innerHTML = "<p class='hint'>Noch keine Log-Einträge. Handlungen im Spiel werden hier automatisch protokolliert.</p>";
+    return;
+  }
+  [...entries].reverse().forEach((e) => {
+    const item = document.createElement("div");
+    item.className = "log-entry";
+    item.innerHTML = `<strong>#${e.id} [${e.ts}] ${e.actor} (${e.role})</strong><br>${e.event}${e.details ? " – " + e.details : ""}<br><span class="hash">sha256: ${String(e.hash).slice(0, 24)}…</span>`;
+    box.appendChild(item);
+  });
+}
+
+/* ---------------- Hauptmenü: Dokumente & Exit ---------------- */
+$("btn-menu-docs").addEventListener("click", () => {
+  if (!state.docs.length) { toast("Kein Spielstand geladen – erst New Game oder Load Game.", true); return; }
+  renderDocs();
+  show("screen-docs");
+});
+$("btn-exit").addEventListener("click", () => {
+  save();
+  toast("Spielstand gespeichert. Danke fürs Spielen – Fenster kann geschlossen werden.");
+  document.querySelectorAll("section.screen").forEach((s) => s.classList.add("hidden"));
+  $("screen-title").classList.remove("hidden");
+  currentScreen = "screen-title";
+  try { window.close(); } catch (e) { /* Browser blockiert evtl. */ }
+});
 
 /* ---------------- Postfach ---------------- */
 $("btn-inbox").addEventListener("click", async () => {
