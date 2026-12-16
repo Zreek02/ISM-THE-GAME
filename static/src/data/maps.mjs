@@ -40,6 +40,7 @@ export const ENTITIES = {
   N: { emoji: "📐", label: "QMB – Qualitätsmanagement (ISO 9001)", action: "qmb", bg: "C" },
   W: { emoji: "🎓", label: "Externe(r) Auditor/in", action: "externalaudit", bg: "C" },
   J: { emoji: "🗄️", label: "Bereichs-Ablage – Dokumentenlenkung", action: "storage", bg: "." },
+  L: { emoji: "📚", label: "Normen-Bibliothek – Norm-Kataloge", action: "normlibrary", bg: "C" },
 };
 
 /* Türkarten: char -> Zielkarte */
@@ -96,7 +97,7 @@ export const MAPS = {
       "#M.....#....H.....#",
       "#......#....B..N...#",
       "#..B...#..........#",
-      "#......#..Q.......#",
+      "#......#..Q..L....#",
       "#..PP..#..........#",
       "#......#....B.....#",
       "#......#.......J..#",

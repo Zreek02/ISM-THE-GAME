@@ -316,6 +316,33 @@ def _audit_doc(payload):
     return doc
 
 
+def _gap_doc(payload):
+    doc = _base_doc("Gap-Analyse (Ist-Soll-Vergleich zur ISO/IEC 27001)", payload)
+    doc.add_heading("Vorgehen", level=1)
+    doc.add_paragraph(
+        "Anhand der Norm-Checkliste wurde der Ist-Zustand je Kontrolle bewertet: "
+        "erfüllt, teilweise erfüllt oder Lücke (fehlt). Aus jeder Lücke wurde eine "
+        "Maßnahme im Maßnahmenplan abgeleitet."
+    )
+    doc.add_heading("Bewertung", level=1)
+    table = doc.add_table(rows=1, cols=3)
+    table.style = "Light Grid Accent 1"
+    headers = ["Kontrolle", "Ist-Bewertung", "Maßnahme (Lücke geschlossen durch)"]
+    for i, header in enumerate(headers):
+        table.rows[0].cells[i].text = header
+    for entry in payload.get("entries", []):
+        row = table.add_row().cells
+        row[0].text = entry.get("name", "")
+        row[1].text = entry.get("ist", "")
+        row[2].text = entry.get("measure", "")
+    doc.add_paragraph("")
+    doc.add_paragraph(
+        "Die Gap-Analyse ist die Grundlage für den Maßnahmenplan und wird nach "
+        "Umsetzung der Maßnahmen und vor dem Audit aktualisiert (PDCA-Zyklus)."
+    )
+    return doc
+
+
 def _kpi_doc(payload):
     doc = _base_doc("KPI-Report Informationssicherheit", payload)
     doc.add_heading("Kennzahlen", level=1)
@@ -355,6 +382,7 @@ GENERATORS = {
     "qmanual": ("QM-Handbuch.docx", _qmanual_doc),
     "bcm": ("BCM-Notfallplan.docx", _bcm_doc),
     "privacy": ("Datenschutz-Verarbeitungsuebersicht.docx", _privacy_doc),
+    "gap": ("Gap-Analyse.docx", _gap_doc),
     "audit": ("Auditbericht.docx", _audit_doc),
     "kpi": ("KPI-Report.docx", _kpi_doc),
 }

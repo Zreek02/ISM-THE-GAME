@@ -1,9 +1,10 @@
 /* ISM – THE GAME: Spielzustand, Definitionen, Save/Load */
-export const SAVE_KEY = "ism_save_v4";
+export const SAVE_KEY = "ism_save_v5";
 export const TILE_SIZE = 32;
 
 export const DEFAULT_FLAGS = {
-  management: false, visitor: false, hr: false, roles: false, raci: false,
+  management: false, visitor: false, norms: false, gap: false,
+  hr: false, roles: false, raci: false,
   access: false, it: false, supplier: false, soa: false, physical: false,
   bia: false, kpi: false, qm: false, bcm: false, privacy: false,
   audit: false, cert2: false,
@@ -93,6 +94,7 @@ export const DOC_DEFS = {
   qmanual: { name: "QM-Handbuch (ISO 9001)", file: "QM-Handbuch.docx" },
   bcm: { name: "BCM-Notfallplan (ISO 22301)", file: "BCM-Notfallplan.docx" },
   privacy: { name: "Datenschutz-Verarbeitungsübersicht", file: "Datenschutz-Verarbeitungsuebersicht.docx" },
+  gap: { name: "Gap-Analyse (Ist-Soll)", file: "Gap-Analyse.docx" },
   audit: { name: "Interner Auditbericht", file: "Auditbericht.docx" },
   bia: { name: "Business Impact Analyse", file: "Business-Impact-Analyse.docx" },
   kpi: { name: "KPI-Report", file: "KPI-Report.docx" },

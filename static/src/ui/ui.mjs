@@ -101,6 +101,8 @@ export function renderQuestLog() {
   const log = $("quest-log");
   const quests = [
     ["management", "👔 Freigabe beim Management erhalten"],
+    ["norms", "📚 Norm-Kataloge in der Bibliothek abholen (1. OG)"],
+    ["gap", "📊 Gap-Analyse (Ist-Soll) in der ISMS-Ablage durchführen"],
     ["visitor", "🛎️ Besucher-Protokoll am Empfang erstellen"],
     ["hr", "🧑‍💼 Sicherheitsrichtlinie mit HR erstellen"],
     ["roles", "🧭 Rollenkonzept bei HR definieren"],
