@@ -12,7 +12,7 @@
 | Spiel-Engine | Phaser 3 (lokal gebundelt, offline-fähig), Top-Down 2D | ✅ |
 | Modulares Frontend | ES-Module: `src/data`, `src/core`, `src/ui`, `src/scene` | ✅ |
 | Spielzustand & Save | `state.mjs`, localStorage, Versionierung (v6) | ✅ |
-| Dokumente | Flask + python-docx: 17 Dokumenttypen, echte .docx | ✅ |
+| Dokumente | Flask + python-docx: 18 Dokumenttypen, echte .docx | ✅ |
 | Simulierte Post / Mail-Anfragen | `/api/mail/*` (Anfrage → Antwort im Postfach) | ✅ |
 | **Unveränderliches Log** | `/api/log/append` + `/api/log`: append-only JSONL, **sha256-Hash-Kette** mit prevHash, Manipulationserkennung (getestet) | ✅ |
 | Rollen (lokal) | ISM / GF / Mitarbeiter mit getrennten Aktionen und Log-Rolle | ✅ |

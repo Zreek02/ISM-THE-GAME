@@ -4,6 +4,8 @@ Ein rollenbasiertes Browser-RPG über ein integriertes Managementsystem: Als
 ISM-Manager/in baust du das ISMS eines Unternehmens auf – mit echten,
 herunterladbaren Word-Dokumenten, unveränderlichem Hash-Log und Rollen-Gameplay.
 
+**Investoren-Kurzfassung:** [`docs/PITCH.md`](docs/PITCH.md)
+
 **Konzeption des Multi-Account-/Live-Spiels:** siehe [`docs/KONZEPT.md`](docs/KONZEPT.md)
 (Game Design), [`docs/ARCHITEKTUR.md`](docs/ARCHITEKTUR.md) (Technik),
 [`docs/ROLLEN-RECHTE.md`](docs/ROLLEN-RECHTE.md) (Rechte-Matrix, Meldewesen,

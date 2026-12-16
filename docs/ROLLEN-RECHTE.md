@@ -99,7 +99,7 @@ erlebbar und testbar, **ohne dass echte Zugänge existieren**.
 | Connector | Richtung | Objekte | Freigabe durch |
 |---|---|---|---|
 | Confluence | Spiel → Wiki | Richtlinien/SoA/RACI als Seiten, Auditplan mit Tasks | GF nach Admin-Einrichtung |
-| Word (.docx) | Spiel → Datei | 17+ Dokumenttypen (besteht real) | – (lokal, ungefährlich) |
+| Word (.docx) | Spiel → Datei | 18 Dokumenttypen (besteht real) | – (lokal, ungefährlich) |
 | Excel (.xlsx) | Spiel → Datei | IT-Ausstattungsliste, KPI-Dashboard, Lieferantenliste | GF |
 | Mail | Spiel → Postfach | Freigaben, Aufgaben, Incident-Wellen | GF |
 | SIEM/Helpdesk | Spiel → Tickets | Vorfälle aus Incident-Wellen als Tickets | IT |

@@ -52,7 +52,7 @@ Spielhandlung (Event, hash-geketet)
 Connector-Router (Server): entscheidet, welche Targets bedient werden
    ├── Confluence:  Richtlinie/SoA/RACI als Seite im echten Firmen-Wiki
    │                (KPI-Makros, Auditplan als Seite mit Task-Listen)
-   ├── Word (.docx): 17 Dokumenttypen (besteht bereits, python-docx)
+   ├── Word (.docx): 18 Dokumenttypen (besteht bereits, python-docx)
    ├── Excel:        KPI-Report, Lieferantenliste, Asset-/IT-Ausstattungsliste
    ├── Mail:         Freigaben an echte Postfächer (SMTP/Graph)
    └── (später) SIEM/Helpdesk: Incident-Tickets aus Spiel-Vorfällen
