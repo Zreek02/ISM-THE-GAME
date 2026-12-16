@@ -19,9 +19,13 @@ def _base_doc(title, meta):
     style.font.size = Pt(11)
 
     heading = doc.add_heading(title, level=0)
-    doc.add_paragraph(f"Version: 1.0   Status: freigegeben")
+    doc.add_paragraph(f"Version: {meta.get('version', '1.0')}   Status: {meta.get('status', 'freigegeben')}")
     doc.add_paragraph(f"Erstellt von: {meta.get('author', 'ISM – THE GAME')}")
     doc.add_paragraph(f"Unternehmen: {meta.get('company', 'Muster GmbH')}")
+    if meta.get("changeLog"):
+        doc.add_heading("Änderungshistorie (Dokumentenlenkung)", level=2)
+        for entry in meta["changeLog"]:
+            doc.add_paragraph(entry, style="List Bullet")
     doc.add_paragraph("")
     return doc
 
@@ -240,6 +244,78 @@ def _access_doc(payload):
     return doc
 
 
+def _qmanual_doc(payload):
+    doc = _base_doc("QM-Handbuch (ISO 9001)", payload)
+    doc.add_heading("Qualitätsgrundsätze", level=1)
+    for principle in payload.get("principles", [
+        "Kundenorientierung", "Prozessorientierter Ansatz", "Kontinuierliche Verbesserung",
+    ]):
+        doc.add_paragraph(principle, style="List Bullet")
+    doc.add_paragraph("")
+    doc.add_paragraph(
+        "Das Qualitätsmanagementsystem wird als integriertes Managementsystem (IMS) "
+        "gemeinsam mit dem ISMS betrieben: gemeinsame Dokumentenlenkung, gemeinsame Audits, "
+        "eine Risikobewertung für Qualität und Informationssicherheit."
+    )
+    return doc
+
+
+def _bcm_doc(payload):
+    doc = _base_doc("BCM-Notfallplan (ISO 22301)", payload)
+    doc.add_heading("Schadensszenarien & Notfallmaßnahmen", level=1)
+    table = doc.add_table(rows=1, cols=2)
+    table.style = "Light Grid Accent 1"
+    table.rows[0].cells[0].text = "Szenario"
+    table.rows[0].cells[1].text = "Maßnahme"
+    for scenario in payload.get("scenarios", []):
+        row = table.add_row().cells
+        row[0].text = scenario.get("name", "")
+        row[1].text = scenario.get("measure", "")
+    doc.add_paragraph("")
+    doc.add_paragraph(
+        "Der Notfallplan baut auf der Business Impact Analyse auf und wird über die "
+        "Notfallbeauftragte Rolle in der RACI-Matrix gepflegt (ISO 22301, Kap. 8.4)."
+    )
+    return doc
+
+
+def _privacy_doc(payload):
+    doc = _base_doc("Datenschutz-Verarbeitungsübersicht (ISO 27701 / DSGVO)", payload)
+    doc.add_heading("Verarbeitete Datenkategorien", level=1)
+    for entry in payload.get("categories", ["Kundendaten", "Mitarbeitendendaten"]):
+        doc.add_paragraph(entry, style="List Bullet")
+    doc.add_paragraph("")
+    doc.add_paragraph(
+        "Für jede Kategorie besteht ein Verzeichnis von Verarbeitungstätigkeiten (Art. 30 DSGVO). "
+        "Das Privacy-Management ist gemäß ISO 27701 in das ISMS integriert."
+    )
+    return doc
+
+
+def _audit_doc(payload):
+    doc = _base_doc("Interner Auditbericht (Auditprogramm & Differenzen)", payload)
+    doc.add_heading("Geprüfte Bereiche", level=1)
+    for area in payload.get("areas", []):
+        doc.add_paragraph(area, style="List Bullet")
+    doc.add_heading("Festgestellte Differenzen / Abweichungen", level=1)
+    table = doc.add_table(rows=1, cols=3)
+    table.style = "Light Grid Accent 1"
+    headers = ["Bereich", "Abweichung", "Status"]
+    for i, header in enumerate(headers):
+        table.rows[0].cells[i].text = header
+    for finding in payload.get("findings", []):
+        row = table.add_row().cells
+        row[0].text = finding.get("area", "")
+        row[1].text = finding.get("text", "")
+        row[2].text = finding.get("status", "")
+    doc.add_paragraph("")
+    doc.add_paragraph(
+        "Alle Abweichungen sind mit Maßnahmen zu schließen; die Wirksamkeit wird im "
+        "nächsten Audit geprüft (ISO/IEC 27001 Kap. 9.2, internes Auditprogramm)."
+    )
+    return doc
+
+
 def _kpi_doc(payload):
     doc = _base_doc("KPI-Report Informationssicherheit", payload)
     doc.add_heading("Kennzahlen", level=1)
@@ -276,6 +352,10 @@ GENERATORS = {
     "roles": ("Rollenkonzept.docx", _roles_doc),
     "raci": ("RACI-Matrix.docx", _raci_doc),
     "access": ("Zugriffsrichtlinie.docx", _access_doc),
+    "qmanual": ("QM-Handbuch.docx", _qmanual_doc),
+    "bcm": ("BCM-Notfallplan.docx", _bcm_doc),
+    "privacy": ("Datenschutz-Verarbeitungsuebersicht.docx", _privacy_doc),
+    "audit": ("Auditbericht.docx", _audit_doc),
     "kpi": ("KPI-Report.docx", _kpi_doc),
 }
 

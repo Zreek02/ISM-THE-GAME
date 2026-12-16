@@ -14,6 +14,7 @@
       <span id="hud-xp">XP: 0</span>
       <span id="hud-map"></span>
       <button class="btn-small" id="btn-inventory">🎒 Inventar</button>
+      <button class="btn-small" id="btn-audit">🗺️ Auditplan</button>
       <button class="btn-small" id="btn-docs">📄 Dokumente</button>
       <button class="btn-small" id="btn-inbox">✉️ Postfach</button>
     </div>
@@ -51,6 +52,13 @@
           <option value="gross">🏙️ Groß (&gt; 250 Mitarbeitende)</option>
         </select>
       </div>
+      <div class="checklist norm-select">
+        <label><input type="checkbox" id="norm-ism" checked disabled> ISO/IEC 27001 – Informationssicherheit (Kernnorm)</label>
+        <label><input type="checkbox" id="norm-qm"> ISO 9001 – Qualitätsmanagement</label>
+        <label><input type="checkbox" id="norm-bcm"> ISO 22301 – Business Continuity</label>
+        <label><input type="checkbox" id="norm-privacy"> ISO 27701 – Privacy / Datenschutz</label>
+      </div>
+      <p class="hint" id="norm-hint">Je mehr Normen, desto größer der Aufwand: mehr Quests und eine strengere Zertifizierungsprüfung.</p>
       <button class="btn" id="btn-scope-confirm">Firma betreten →</button>
     </div>
   </section>
@@ -75,6 +83,13 @@
     <div id="item-list" class="card-list"></div>
     <h3 class="inv-sub">📄 Dokumente</h3>
     <div id="inv-docs" class="card-list"></div>
+  </section>
+
+  <section id="screen-audit" class="screen hidden">
+    <button class="btn-small back" id="btn-audit-back">← zurück</button>
+    <h2>Auditplan (Map Manager)</h2>
+    <p class="hint">Wähle die Teilbereiche für das interne Audit. Mehr Bereiche = mehr mögliche Differenzen, aber auch mehr Erkenntnisse. Abschluss: alle Differenzen schließen, dann externe Zertifizierung.</p>
+    <div id="audit-content"></div>
   </section>
 
   <section id="screen-docs" class="screen hidden">
