@@ -1,0 +1,112 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  background: #0d1117;
+  color: #e6edf3;
+  min-height: 100vh;
+}
+
+#app { max-width: 900px; margin: 0 auto; padding: 16px; }
+
+.screen { padding: 16px 8px; }
+.hidden { display: none !important; }
+
+h1 { font-size: 3rem; letter-spacing: 2px; color: #58a6ff; }
+h1 span { color: #e6edf3; font-size: 1.4rem; }
+h2 { margin-bottom: 12px; color: #58a6ff; }
+
+.tagline { color: #8b949e; margin: 12px 0 24px; }
+.hint { color: #8b949e; margin-bottom: 16px; }
+
+#screen-title { text-align: center; padding-top: 10vh; }
+
+#hud {
+  display: flex; justify-content: space-between; align-items: center;
+  background: #161b22; border: 1px solid #30363d;
+  border-radius: 8px; padding: 10px 14px; margin-bottom: 16px;
+}
+.hud-left { font-weight: 600; }
+#hud-role { color: #8b949e; font-weight: 400; margin-left: 8px; }
+.hud-right span { margin-right: 14px; color: #8b949e; }
+#hud-xp { color: #d29922 !important; font-weight: 600; }
+
+.btn {
+  background: #238636; color: #fff; border: none; border-radius: 8px;
+  padding: 12px 28px; font-size: 1.1rem; cursor: pointer;
+}
+.btn:hover { background: #2ea043; }
+.btn-small {
+  background: #21262d; color: #e6edf3; border: 1px solid #30363d;
+  border-radius: 6px; padding: 6px 12px; cursor: pointer; margin-left: 6px;
+}
+.btn-small:hover { background: #30363d; }
+.back { margin-bottom: 12px; }
+
+.card-list { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+
+.char-card, .map-card, .doc-card {
+  background: #161b22; border: 1px solid #30363d; border-radius: 10px;
+  padding: 16px; cursor: pointer; transition: border-color .15s;
+}
+.char-card:hover, .map-card:hover { border-color: #58a6ff; }
+.doc-card { cursor: default; }
+.card-emoji { font-size: 2rem; }
+.char-card h3, .map-card h3, .doc-card h3 { margin: 8px 0 6px; color: #58a6ff; }
+.char-card p, .map-card p { color: #8b949e; font-size: .9rem; }
+
+.map-card .status { margin-top: 10px; font-size: .85rem; font-weight: 600; }
+.status.open { color: #2ea043; }
+.status.locked { color: #f85149; }
+.status.done { color: #d29922; }
+
+#map-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); margin-bottom: 24px; }
+
+#quest-log { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 14px; }
+#quest-log h3 { color: #d29922; margin-bottom: 8px; font-size: 1rem; }
+#quest-log li { color: #8b949e; margin: 4px 0 4px 18px; font-size: .9rem; }
+#quest-log li.done { color: #2ea043; text-decoration: line-through; }
+
+#loc-content { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 20px; }
+
+.dialogue { margin-bottom: 16px; }
+.dialogue .speaker { color: #d29922; font-weight: 600; margin-bottom: 4px; }
+.dialogue .text { color: #e6edf3; line-height: 1.5; }
+
+.choices { display: grid; gap: 8px; margin-top: 16px; }
+.choice {
+  text-align: left; background: #21262d; color: #e6edf3;
+  border: 1px solid #30363d; border-radius: 6px; padding: 10px 14px; cursor: pointer;
+}
+.choice:hover { border-color: #58a6ff; }
+.choice:disabled { opacity: .5; cursor: not-allowed; }
+
+.checklist label { display: block; margin: 8px 0; line-height: 1.4; cursor: pointer; }
+.checklist input { margin-right: 8px; }
+
+.form-row { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+.form-row input, .form-row select {
+  background: #0d1117; color: #e6edf3; border: 1px solid #30363d;
+  border-radius: 6px; padding: 8px; flex: 1; min-width: 140px;
+}
+
+table.bia { width: 100%; border-collapse: collapse; margin: 12px 0; }
+table.bia th, table.bia td { border: 1px solid #30363d; padding: 6px 10px; text-align: left; font-size: .9rem; }
+table.bia th { background: #21262d; color: #58a6ff; }
+
+#toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  background: #238636; color: #fff; border-radius: 8px; padding: 12px 24px;
+  font-weight: 600; box-shadow: 0 4px 20px rgba(0,0,0,.5); z-index: 100;
+  max-width: 80vw;
+}
+#toast.error { background: #b62324; }
+
+.doc-actions { margin-top: 12px; }
+.doc-card.locked { opacity: .45; }
+
+.inbox-item {
+  background: #161b22; border: 1px solid #30363d; border-radius: 10px;
+  padding: 14px; margin-bottom: 10px; color: #8b949e;
+}
+.inbox-item strong { color: #e6edf3; }

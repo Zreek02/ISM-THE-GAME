@@ -1,0 +1,195 @@
+import io
+import os
+
+from docx import Document
+from docx.shared import Pt
+from flask import Flask, jsonify, request, send_file, send_from_directory
+
+app = Flask(__name__, static_folder="static", static_url_path="")
+
+DOCS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "generated_docs")
+os.makedirs(DOCS_DIR, exist_ok=True)
+
+
+def _base_doc(title, meta):
+    doc = Document()
+    style = doc.styles["Normal"]
+    style.font.name = "Calibri"
+    style.font.size = Pt(11)
+
+    heading = doc.add_heading(title, level=0)
+    doc.add_paragraph(f"Version: 1.0   Status: freigegeben")
+    doc.add_paragraph(f"Erstellt von: {meta.get('author', 'ISM – THE GAME')}")
+    doc.add_paragraph(f"Unternehmen: {meta.get('company', 'Muster GmbH')}")
+    doc.add_paragraph("")
+    return doc
+
+
+def _policy_doc(payload):
+    doc = _base_doc("Informationssicherheits-Richtlinie", payload)
+    doc.add_heading("1. Zweck", level=1)
+    doc.add_paragraph(
+        "Diese Richtlinie schützt die Vertraulichkeit, Integrität und Verfügbarkeit "
+        "von Informationen des Unternehmens gemäß ISO/IEC 27001."
+    )
+    doc.add_heading("2. Geltungsbereich", level=1)
+    doc.add_paragraph(payload.get("scope", "Alle Mitarbeitenden, Prozesse und IT-Systeme der Muster GmbH."))
+    doc.add_heading("3. Regeln", level=1)
+    for rule in payload.get("rules", [
+        "Passwörter müssen mindestens 12 Zeichen haben.",
+        "Geräte sind bei Verlass des Arbeitsplatzes zu sperren.",
+        "Sicherheitsvorfälle sind umgehend dem ISM zu melden.",
+    ]):
+        doc.add_paragraph(rule, style="List Bullet")
+    doc.add_heading("4. Rollen und Verantwortlichkeiten", level=1)
+    doc.add_paragraph("Geschäftsführung: Freigabe und Ressourcen.")
+    doc.add_paragraph("HR: Kommunikation und Schulung der Mitarbeitenden.")
+    doc.add_paragraph("ISM: Betrieb des Informationssicherheits-Managementsystems.")
+    doc.add_heading("5. Freigabe", level=1)
+    doc.add_paragraph(f"Freigegeben durch: {payload.get('approvedBy', 'Geschäftsführung')} am heutigen Datum.")
+    return doc
+
+
+def _supplier_doc(payload):
+    doc = _base_doc("Lieferantenbogen / Lieferantenbewertung", payload)
+    doc.add_heading("Lieferantendaten", level=1)
+    table = doc.add_table(rows=1, cols=2)
+    table.style = "Light Grid Accent 1"
+    cells = table.rows[0].cells
+    cells[0].text = "Feld"
+    cells[1].text = "Wert"
+    fields = [
+        ("Lieferant", payload.get("supplier", "Beispiel-Lieferant GmbH")),
+        ("Kategorie", payload.get("category", "IT-Dienstleistung")),
+        ("Verarbeitet personenbezogene Daten?", payload.get("personalData", "unbekannt")),
+        ("Kritikalität (1 = niedrig, 5 = kritisch)", str(payload.get("criticality", 3))),
+        ("Maßnahmen beim Lieferanten", payload.get("measures", "AV-Vertrag, ISO 27001-Zertifizierung")),
+        ("Bewertung", payload.get("assessment", "in Bearbeitung")),
+    ]
+    for key, value in fields:
+        row = table.add_row().cells
+        row[0].text = key
+        row[1].text = value
+    doc.add_paragraph("")
+    doc.add_paragraph(
+        "Der Lieferant wurde im Rahmen des ISMS nach ISO/IEC 27001 bewertet. "
+        "Bei Änderungen des Dienstes ist der Bogen erneut zu prüfen."
+    )
+    return doc
+
+
+def _bia_doc(payload):
+    doc = _base_doc("Business Impact Analyse (BIA)", payload)
+    doc.add_heading("Bewertete Prozesse", level=1)
+    table = doc.add_table(rows=1, cols=4)
+    table.style = "Light Grid Accent 1"
+    headers = ["Prozess", "Ausfallzeit (max.)", "Schaden", "Kritikalität"]
+    for i, header in enumerate(headers):
+        table.rows[0].cells[i].text = header
+    processes = payload.get("processes", [])
+    if not processes:
+        processes = [
+            {"name": "E-Mail-Kommunikation", "rto": "4 Stunden", "damage": "hoch", "criticality": 4},
+            {"name": "ERP-System", "rto": "8 Stunden", "damage": "sehr hoch", "criticality": 5},
+            {"name": "Website", "rto": "24 Stunden", "damage": "mittel", "criticality": 2},
+        ]
+    for process in processes:
+        row = table.add_row().cells
+        row[0].text = process.get("name", "")
+        row[1].text = process.get("rto", "")
+        row[2].text = process.get("damage", "")
+        row[3].text = str(process.get("criticality", ""))
+    doc.add_paragraph("")
+    doc.add_paragraph(
+        "Die BIA bildet die Grundlage für Schutzbedarfsfeststellung und Maßnahmenableitung "
+        "nach ISO/IEC 27001 bzw. ISO 22301 (Business Continuity)."
+    )
+    return doc
+
+
+def _kpi_doc(payload):
+    doc = _base_doc("KPI-Report Informationssicherheit", payload)
+    doc.add_heading("Kennzahlen", level=1)
+    table = doc.add_table(rows=1, cols=3)
+    table.style = "Light Grid Accent 1"
+    headers = ["KPI", "Ziel", "Ist"]
+    for i, header in enumerate(headers):
+        table.rows[0].cells[i].text = header
+    kpis = payload.get("kpis", [
+        {"name": "Schulungsteilnahme", "target": "95 %", "actual": "–"},
+        {"name": "Gemeldete Vorfälle", "target": "alle gemeldet", "actual": "–"},
+        {"name": "Abgeschlossene Lieferantenbögen", "target": "100 %", "actual": "–"},
+    ])
+    for kpi in kpis:
+        row = table.add_row().cells
+        row[0].text = kpi.get("name", "")
+        row[1].text = kpi.get("target", "")
+        row[2].text = kpi.get("actual", "")
+    return doc
+
+
+GENERATORS = {
+    "policy": ("Informationssicherheits-Richtlinie.docx", _policy_doc),
+    "supplier": ("Lieferantenbogen.docx", _supplier_doc),
+    "bia": ("Business-Impact-Analyse.docx", _bia_doc),
+    "kpi": ("KPI-Report.docx", _kpi_doc),
+}
+
+
+def _generate(doc_type, payload):
+    filename, generator = GENERATORS[doc_type]
+    doc = generator(payload or {})
+    buffer = io.BytesIO()
+    doc.save(buffer)
+    buffer.seek(0)
+    return filename, buffer
+
+
+@app.route("/")
+def index():
+    return send_from_directory("static", "index.html")
+
+
+@app.route("/<path:path>")
+def static_files(path):
+    return send_from_directory("static", path)
+
+
+@app.route("/api/documents/<doc_type>", methods=["POST"])
+def download_document(doc_type):
+    if doc_type not in GENERATORS:
+        return jsonify({"error": "unknown document type"}), 404
+    payload = request.get_json(silent=True) or {}
+    filename, buffer = _generate(doc_type, payload)
+    return send_file(
+        buffer,
+        as_attachment=True,
+        download_name=filename,
+        mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    )
+
+
+@app.route("/api/mail/send", methods=["POST"])
+def send_mail():
+    body = request.get_json(silent=True) or {}
+    doc_type = body.get("docType", "")
+    if doc_type not in GENERATORS:
+        return jsonify({"error": "unknown document type"}), 404
+    filename, buffer = _generate(doc_type, body.get("payload", {}))
+    filepath = os.path.join(DOCS_DIR, filename)
+    with open(filepath, "wb") as handle:
+        handle.write(buffer.read())
+    return jsonify({
+        "message": f"Dokument '{filename}' wurde an {body.get('recipient', 'ism@muster-gmbh.example')} versendet.",
+        "attachment": filename,
+    })
+
+
+@app.route("/api/mail/inbox", methods=["GET"])
+def inbox():
+    files = sorted(os.listdir(DOCS_DIR))
+    return jsonify({"messages": [{"attachment": name} for name in files if name.endswith(".docx")]})
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=8000)

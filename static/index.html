@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ISM – THE GAME</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div id="app">
+  <header id="hud" class="hidden">
+    <div class="hud-left"><span id="hud-name">–</span> <span id="hud-role"></span></div>
+    <div class="hud-right">
+      <span id="hud-xp">XP: 0</span>
+      <span id="hud-day">Tag 1</span>
+      <button class="btn-small" id="btn-docs">📄 Dokumente</button>
+      <button class="btn-small" id="btn-inbox">✉️ Postfach</button>
+      <button class="btn-small" id="btn-map">🗺️ Karte</button>
+    </div>
+  </header>
+
+  <!-- Screens -->
+  <section id="screen-title" class="screen">
+    <h1>ISM<span> – THE GAME</span></h1>
+    <p class="tagline">Baue ein Informationssicherheits-Managementsystem auf – bevor es jemand anders tut.</p>
+    <button class="btn" id="btn-start">Neues Spiel starten</button>
+  </section>
+
+  <section id="screen-char" class="screen hidden">
+    <h2>Wähle deinen Charakter</h2>
+    <div id="char-list" class="card-list"></div>
+  </section>
+
+  <section id="screen-map" class="screen hidden">
+    <h2>Das Unternehmen</h2>
+    <p class="hint">Sprich mit allen Abteilungen, um das ISMS aufzubauen. Reihenfolge: Management → HR → IT → Lieferanten.</p>
+    <div id="map-grid"></div>
+    <div id="quest-log"></div>
+  </section>
+
+  <section id="screen-location" class="screen hidden">
+    <button class="btn-small back" id="btn-back">← zurück zur Karte</button>
+    <h2 id="loc-title"></h2>
+    <div id="loc-content"></div>
+  </section>
+
+  <section id="screen-docs" class="screen hidden">
+    <button class="btn-small back" id="btn-docs-back">← zurück</button>
+    <h2>Dokumente</h2>
+    <p class="hint">Erstellte Dokumente herunterladen oder per Mail zusenden.</p>
+    <div id="doc-list" class="card-list"></div>
+  </section>
+
+  <section id="screen-inbox" class="screen hidden">
+    <button class="btn-small back" id="btn-inbox-back">← zurück</button>
+    <h2>Postfach</h2>
+    <div id="inbox-list"></div>
+  </section>
+
+  <div id="toast" class="hidden"></div>
+</div>
+<script src="js/game.js"></script>
+</body>
+</html>
