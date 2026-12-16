@@ -107,6 +107,48 @@ def _bia_doc(payload):
     return doc
 
 
+def _physical_doc(payload):
+    doc = _base_doc("Physische Sicherheits-Checkliste – Serverraum", payload)
+    doc.add_heading("Geprüfte Kontrollen", level=1)
+    for check in payload.get("checks", [
+        "Zutritt nur mit Einzel-Freigabe (Badge + PIN)",
+        "Zutrittsprotokoll vollständig geführt",
+        "Brandschutz geprüft",
+    ]):
+        doc.add_paragraph(check, style="List Bullet")
+    doc.add_paragraph("")
+    doc.add_paragraph(
+        "Die Kontrollen stützen sich auf Annex A der ISO/IEC 27001 "
+        "(u. a. A.7 Physische Kontrolle, A.8.1 Arbeitsplätze, A.8.3 Abgesicherte Bereiche). "
+        "Die Prüfung ist wiederkehrend mindestens jährlich durchzuführen."
+    )
+    return doc
+
+
+def _visitor_doc(payload):
+    doc = _base_doc("Besucher-Protokoll (Besucherlenkung)", payload)
+    doc.add_heading("Besucherliste", level=1)
+    table = doc.add_table(rows=1, cols=5)
+    table.style = "Light Grid Accent 1"
+    headers = ["Name", "Firma", "Begleitung", "Zweck", "Badge"]
+    for i, header in enumerate(headers):
+        table.rows[0].cells[i].text = header
+    for visitor in payload.get("visitors", []):
+        row = table.add_row().cells
+        row[0].text = visitor.get("name", "")
+        row[1].text = visitor.get("company", "")
+        row[2].text = visitor.get("host", "")
+        row[3].text = visitor.get("purpose", "")
+        row[4].text = visitor.get("badge", "")
+    doc.add_paragraph("")
+    doc.add_paragraph(
+        "Besucher sind vor Betreten der Sicherheitsbereiche zu registrieren, mit einem "
+        "Tagesbadge auszustatten und während des Aufenthalts zu begleiten "
+        "(ISO/IEC 27001 Annex A 7.2 – Physischer Zutritt, A 7.3 – Sichern von Bereichen außerhalb der Räumlichkeiten)."
+    )
+    return doc
+
+
 def _kpi_doc(payload):
     doc = _base_doc("KPI-Report Informationssicherheit", payload)
     doc.add_heading("Kennzahlen", level=1)
@@ -131,6 +173,8 @@ def _kpi_doc(payload):
 GENERATORS = {
     "policy": ("Informationssicherheits-Richtlinie.docx", _policy_doc),
     "supplier": ("Lieferantenbogen.docx", _supplier_doc),
+    "physical": ("Physische-Sicherheits-Checkliste.docx", _physical_doc),
+    "visitor": ("Besucher-Protokoll.docx", _visitor_doc),
     "bia": ("Business-Impact-Analyse.docx", _bia_doc),
     "kpi": ("KPI-Report.docx", _kpi_doc),
 }

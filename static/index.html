@@ -12,18 +12,19 @@
     <div class="hud-left"><span id="hud-name">–</span> <span id="hud-role"></span></div>
     <div class="hud-right">
       <span id="hud-xp">XP: 0</span>
-      <span id="hud-day">Tag 1</span>
+      <span id="hud-map"></span>
       <button class="btn-small" id="btn-docs">📄 Dokumente</button>
       <button class="btn-small" id="btn-inbox">✉️ Postfach</button>
-      <button class="btn-small" id="btn-map">🗺️ Karte</button>
     </div>
   </header>
 
   <!-- Screens -->
   <section id="screen-title" class="screen">
     <h1>ISM<span> – THE GAME</span></h1>
-    <p class="tagline">Baue ein Informationssicherheits-Managementsystem auf – bevor es jemand anders tut.</p>
+    <p class="tagline">Baue ein Informationssicherheits-Managementsystem auf – vom Parkplatz bis zum Serverraum.</p>
+    <button class="btn" id="btn-continue" style="display:none">▶️ Weiterspielen</button>
     <button class="btn" id="btn-start">Neues Spiel starten</button>
+    <p class="hint keys-hint">Steuerung im Spiel: <strong>WASD / Pfeiltasten</strong> laufen, <strong>E</strong> interagieren, <strong>Esc</strong> Dialog schließen</p>
   </section>
 
   <section id="screen-char" class="screen hidden">
@@ -31,17 +32,16 @@
     <div id="char-list" class="card-list"></div>
   </section>
 
-  <section id="screen-map" class="screen hidden">
-    <h2>Das Unternehmen</h2>
-    <p class="hint">Sprich mit allen Abteilungen, um das ISMS aufzubauen. Reihenfolge: Management → HR → IT → Lieferanten.</p>
-    <div id="map-grid"></div>
+  <section id="screen-game" class="screen hidden">
+    <div id="game-wrap">
+      <canvas id="game-canvas"></canvas>
+      <div id="overlay" class="hidden">
+        <div class="overlay-head"><strong id="overlay-title"></strong> <button class="btn-small" id="btn-overlay-close">✖ Esc</button></div>
+        <div id="overlay-content"></div>
+      </div>
+      <div id="interact-hint" class="hidden">E – Interagieren</div>
+    </div>
     <div id="quest-log"></div>
-  </section>
-
-  <section id="screen-location" class="screen hidden">
-    <button class="btn-small back" id="btn-back">← zurück zur Karte</button>
-    <h2 id="loc-title"></h2>
-    <div id="loc-content"></div>
   </section>
 
   <section id="screen-docs" class="screen hidden">
@@ -59,6 +59,7 @@
 
   <div id="toast" class="hidden"></div>
 </div>
+<script src="js/world.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

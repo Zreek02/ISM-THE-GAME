@@ -6,11 +6,16 @@ Lieferanten-Checklisten und Business Impact Analysen bis zu echten, herunterladb
 
 ## Features (MVP)
 
-- **Charakterwahl**: Verschiedene ISM-Profile mit eigenen Stärken.
-- **Kern-Loop**: Management → HR (Richtlinien) → IT (Technik) → Lieferanten (Checklisten) → Business Impact Analyse.
-- **Norm**: ISO/IEC 27001 als erste begleitende Norm mit In-Game-Wissensfragen.
+- **Begehbares RPG**: Top-Down-Charakter (WASD/Pfeiltasten, **E** interagieren, **Esc** Dialog schließen)
+  mit 5 Karten: Außenbereich (Parkplatz, Zaun) → Foyer (Empfang) → 1. OG (Management, HR) → 2. OG (IT, Einkauf, Krisenstab) → Serverraum (Keller)
+- **Charakterwahl**: Verschiedene ISM-Profile mit eigenen Stärken; Autosave mit „Weiterspielen“
+- **Kern-Questloop**: Management-Freigabe → Besucher-Protokoll am Empfang → HR (Richtlinie) → IT (ISO-27001-Quiz)
+  → Lieferantenbogen (Einkauf) → **Physische Sicherheits-Checkliste im Serverraum** → Business Impact Analyse → KPI-Report
+- **Physische Sicherheit**: Social-Engineering-Abwehr am Tor, Dumpster-Diving-Fund an der Mülltonne (DIN 66399),
+  Besucherlenkung (Badge, Begleitung), Zutritts-/Brandschutz-Checks im Serverraum
+- **Normen**: ISO/IEC 27001 (Annex A 7/8) mit In-Game-Wissensfragen
 - **Echte Dokumente**: Über das Menü „Dokumente“ kannst du generierte `.docx`-Dateien herunterladen
-  (Sicherheitsrichtlinie, Lieferantenbogen, Business Impact Analyse, KPI-Report)
+  (Sicherheitsrichtlinie, Lieferantenbogen, Physische Sicherheits-Checkliste, Besucher-Protokoll, BIA, KPI-Report)
   oder dir im simulierten Postfach zusenden lassen.
 
 ## Setup
@@ -27,7 +32,7 @@ Dann im Browser öffnen: <http://localhost:8000>
 ```
 server.py          # Flask-Backend: statische Dateien + Dokumentgenerierung (python-docx)
 requirements.txt   # Python-Abhängigkeiten
-static/            # Frontend (HTML/CSS/JS)
+static/            # Frontend (HTML/CSS/JS): world.js (Karten/Tiles), game.js (Spiel-Logik)
 ```
 
 ## Roadmap

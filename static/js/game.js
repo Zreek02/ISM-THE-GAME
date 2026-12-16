@@ -1,50 +1,42 @@
-/* ISM – THE GAME */
+/* ISM – THE GAME – Hauptlogik */
+const SAVE_KEY = "ism_save_v1";
+const TILE_SIZE = 32;
+
 const state = {
   char: null,
   xp: 0,
-  day: 1,
-  flags: { management: false, hr: false, it: false, supplier: false, bia: false, kpi: false },
-  docs: [], // [{type, name, payload}]
+  flags: { management: false, hr: false, it: false, supplier: false, physical: false, visitor: false, bia: false, kpi: false },
+  docs: [], // [{type, payload}]
+  map: "outside",
+  px: 0,
+  py: 0,
 };
 
 const CHARACTERS = [
-  {
-    id: "ciso",
-    emoji: "🕵️",
-    name: "Alex – der zertifizierte CISO",
-    desc: "ISO 27001 Auditoren-Erfahrung. Überzeugt mit Normen-Knowledge.",
-    bonus: "Normen-Fragen geben doppelte XP.",
-  },
-  {
-    id: "praktiker",
-    emoji: "🔧",
-    name: "Sam – der Praktiker",
-    desc: "Aus der IT gekommen. Kennt jede Abteilung, redet simpel.",
-    bonus: "Dialoge haben eine zusätzliche Überzeugungs-Option.",
-  },
-  {
-    id: "auditorin",
-    emoji: "📊",
-    name: "Kim – die Auditorin",
-    desc: "Liebt Checklisten und Dokumentation. Strukturiert bis ins Detail.",
-    bonus: "Lieferantenbögen und BIA geben doppelte XP.",
-  },
+  { id: "ciso", emoji: "🕵️", name: "Alex – die zertifizierte CISO", desc: "ISO-27001-Auditoren-Erfahrung. Überzeugt mit Normen-Knowledge.", bonus: "Normen-Fragen geben doppelte XP." },
+  { id: "praktiker", emoji: "🔧", name: "Sam – der Praktiker", desc: "Aus der IT gekommen. Kennt jede Abteilung, redet simpel.", bonus: "Dialoge haben eine zusätzliche Überzeugungs-Option." },
+  { id: "auditorin", emoji: "📊", name: "Kim – die Auditorin", desc: "Liebt Checklisten und Dokumentation. Strukturiert bis ins Detail.", bonus: "Bögen und Checklisten geben doppelte XP." },
 ];
 
 const DOC_DEFS = {
   policy: { name: "Informationssicherheits-Richtlinie", file: "Informationssicherheits-Richtlinie.docx" },
   supplier: { name: "Lieferantenbogen", file: "Lieferantenbogen.docx" },
+  physical: { name: "Physische Sicherheits-Checkliste", file: "Physische-Sicherheits-Checkliste.docx" },
+  visitor: { name: "Besucher-Protokoll", file: "Besucher-Protokoll.docx" },
   bia: { name: "Business Impact Analyse", file: "Business-Impact-Analyse.docx" },
   kpi: { name: "KPI-Report", file: "KPI-Report.docx" },
 };
 
 const $ = (id) => document.getElementById(id);
-const screens = ["screen-title", "screen-char", "screen-map", "screen-location", "screen-docs", "screen-inbox"];
+const screens = ["screen-title", "screen-char", "screen-game", "screen-docs", "screen-inbox"];
+let currentScreen = "screen-title";
 
 function show(screenId) {
   screens.forEach((s) => $(s).classList.add("hidden"));
   $(screenId).classList.remove("hidden");
+  currentScreen = screenId;
   $("hud").classList.toggle("hidden", screenId === "screen-title" || screenId === "screen-char");
+  if (screenId === "screen-game") renderQuestLog();
 }
 
 function toast(msg, isError) {
@@ -59,18 +51,46 @@ function toast(msg, isError) {
 function addXp(amount) {
   state.xp += amount;
   $("hud-xp").textContent = `XP: ${state.xp}`;
+  save();
 }
 
 function registerDoc(type, payload) {
   if (!state.docs.find((d) => d.type === type)) {
     state.docs.push({ type, payload });
-    toast(`Neues Dokument erstellt: ${DOC_DEFS[type].name}`);
+    toast(`📄 Neues Dokument erstellt: ${DOC_DEFS[type].name}`);
+    save();
   }
 }
 
-/* ---------------- Title & Charakterwahl ---------------- */
+/* ---------------- Save / Load ---------------- */
+function save() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      char: state.char, xp: state.xp, flags: state.flags, docs: state.docs,
+      map: state.map, px: state.px, py: state.py,
+    }));
+  } catch (e) { /* localStorage evtl. nicht verfügbar */ }
+}
+function loadSave() {
+  try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; }
+}
 
+/* ---------------- Titel & Charakterwahl ---------------- */
 $("btn-start").addEventListener("click", () => {
+  if (loadSave() && !confirm("Es existiert ein Spielstand. Wirklich neu starten?")) return;
+  renderCharSelect();
+  show("screen-char");
+});
+$("btn-continue").addEventListener("click", () => {
+  const s = loadSave();
+  if (!s) return;
+  state.char = s.char; state.xp = s.xp || 0; state.flags = s.flags; state.docs = s.docs || [];
+  startGame(s.map, s.px, s.py);
+});
+
+if (loadSave() && loadSave().char) $("btn-continue").style.display = "";
+
+function renderCharSelect() {
   const list = $("char-list");
   list.innerHTML = "";
   CHARACTERS.forEach((c) => {
@@ -80,76 +100,220 @@ $("btn-start").addEventListener("click", () => {
     card.addEventListener("click", () => pickChar(c));
     list.appendChild(card);
   });
-  show("screen-char");
-});
+}
 
 function pickChar(c) {
   state.char = c;
-  $("hud-name").textContent = c.emoji + " " + c.name.split(" – ")[0];
+  state.xp = 0;
+  state.flags = { management: false, hr: false, it: false, supplier: false, physical: false, visitor: false, bia: false, kpi: false };
+  state.docs = [];
+  const spawn = findSpawn("outside");
+  startGame("outside", spawn.x, spawn.y);
+}
+
+function findSpawn(mapId) {
+  const map = world[mapId];
+  for (let y = 0; y < map.h; y++) {
+    const row = map.rows[y];
+    const x = row.indexOf("@");
+    if (x >= 0) return { x, y };
+  }
+  return { x: 1, y: 1 };
+}
+
+function startGame(mapId, px, py) {
+  $("hud-name").textContent = state.char.emoji + " " + state.char.name.split(" – ")[0];
   $("hud-role").textContent = "Integrated Security Manager/in";
-  toast(`Willkommen, ${c.name.split(" – ")[0]}! Tag 1 beginnt.`);
-  renderMap();
-  show("screen-map");
+  $("hud-xp").textContent = `XP: ${state.xp}`;
+  show("screen-game");
+  if (typeof px === "number" && typeof py === "number") {
+    setMap(mapId, px * TILE_SIZE + TILE_SIZE / 2, py * TILE_SIZE + TILE_SIZE / 2);
+  } else {
+    const map = world[mapId];
+    setMap(mapId, px, py, true);
+  }
+  save();
 }
 
-/* ---------------- Karte ---------------- */
+/* ---------------- Bewegung & Rendering ---------------- */
+const canvas = $("game-canvas");
+const ctx = canvas.getContext("2d");
+const keys = {};
+let paused = false;
+let doorCooldown = 0;
+const PLAYER_SIZE = 20;
+const SPEED = 140;
 
-const LOCATIONS = [
-  { id: "management", emoji: "👔", title: "Management (EG)", desc: "Budget und Freigabe holen." },
-  { id: "hr", emoji: "🧑‍💼", title: "HR (1. OG)", desc: "Richtlinien erstellen und kommunizieren." },
-  { id: "it", emoji: "🖥️", title: "IT-Abteilung (2. OG)", desc: "Technik und Normen-Know-how." },
-  { id: "suppliers", emoji: "📦", title: "Lieferantenmanagement (2. OG)", desc: "Checklisten und Lieferantenbögen." },
-  { id: "bia", emoji: "📈", title: "Krisenstab / BIA-Raum (3. OG)", desc: "Business Impact Analyse erstellen." },
-];
+window.addEventListener("keydown", (e) => {
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) e.preventDefault();
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === "Escape") closeOverlay();
+  if (e.key.toLowerCase() === "e" && !paused && currentScreen === "screen-game") tryInteract();
+});
+window.addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
 
-function statusOf(id) {
-  if (state.flags[id]) return { cls: "done", label: "✔ erledigt" };
-  const prev = { hr: "management", it: "hr", suppliers: "it", bia: "supplier" }[id];
-  if (!prev || state.flags[prev]) return { cls: "open", label: "● bereit" };
-  return { cls: "locked", label: "🔒 gesperrt" };
+function setMap(mapId, px, py, tileCoords) {
+  const map = world[mapId];
+  canvas.width = map.w * TILE_SIZE;
+  canvas.height = map.h * TILE_SIZE;
+  state.map = mapId;
+  if (tileCoords) {
+    state.px = px * TILE_SIZE + TILE_SIZE / 2;
+    state.py = py * TILE_SIZE + TILE_SIZE / 2;
+  } else {
+    state.px = px;
+    state.py = py;
+  }
+  doorCooldown = 0.5;
+  $("hud-map").textContent = "📍 " + map.name;
+  save();
 }
 
-function renderMap() {
-  const grid = $("map-grid");
-  grid.innerHTML = "";
-  LOCATIONS.forEach((loc) => {
-    const st = statusOf(loc.id);
-    const card = document.createElement("div");
-    card.className = "map-card";
-    card.innerHTML = `<div class="card-emoji">${loc.emoji}</div><h3>${loc.title}</h3><p>${loc.desc}</p><p class="status ${st.cls}">${st.label}</p>`;
-    card.addEventListener("click", () => {
-      if (st.cls === "locked") { toast("Diese Abteilung ist noch gesperrt. Sprich zuerst mit den vorherigen.", true); return; }
-      openLocation(loc.id);
-    });
-    grid.appendChild(card);
-  });
-  renderQuestLog();
+function solidAt(map, x, y) {
+  return tileAt(map, x, y).solid;
 }
 
-function renderQuestLog() {
-  const log = $("quest-log");
-  const quests = [
-    ["management", "Freigabe beim Management erhalten"],
-    ["hr", "Sicherheitsrichtlinie mit HR erstellt"],
-    ["it", "ISO-27001-Normen-Check in der IT bestanden"],
-    ["supplier", "Lieferanten-Checkliste und Lieferantenbogen erstellt"],
-    ["bia", "Business Impact Analyse abgeschlossen"],
-    ["kpi", "KPI-Report erstellt (Endgame)"],
+function canMove(map, nx, ny) {
+  const half = PLAYER_SIZE / 2;
+  const corners = [
+    [nx - half, ny - half], [nx + half, ny - half],
+    [nx - half, ny + half], [nx + half, ny + half],
   ];
-  log.innerHTML = "<h3>📋 Questlog</h3>" + quests.map(
-    ([f, text]) => `<li class="${state.flags[f] ? "done" : ""}">${text}</li>`
-  ).join("");
+  return corners.every(([cx, cy]) => !solidAt(map, Math.floor(cx / TILE_SIZE), Math.floor(cy / TILE_SIZE)));
 }
 
-/* ---------------- Abteilungen ---------------- */
+function charUnder(map, x, y) {
+  return map.rows[Math.floor(y / TILE_SIZE)][Math.floor(x / TILE_SIZE)];
+}
 
-function openLocation(id) {
-  $("loc-title").textContent = LOCATIONS.find((l) => l.id === id).title;
-  const content = $("loc-content");
+function update(dt) {
+  if (paused || currentScreen !== "screen-game") return;
+  const map = world[state.map];
+  let dx = 0, dy = 0;
+  if (keys["arrowleft"] || keys["a"]) dx -= 1;
+  if (keys["arrowright"] || keys["d"]) dx += 1;
+  if (keys["arrowup"] || keys["w"]) dy -= 1;
+  if (keys["arrowdown"] || keys["s"]) dy += 1;
+  if (dx && dy) { dx *= 0.707; dy *= 0.707; }
+
+  const nx = state.px + dx * SPEED * dt;
+  const ny = state.py + dy * SPEED * dt;
+  if (canMove(map, nx, state.py)) state.px = nx;
+  if (canMove(map, state.px, ny)) state.py = ny;
+
+  doorCooldown = Math.max(0, doorCooldown - dt);
+
+  const ch = charUnder(map, state.px, state.py);
+  const doorTarget = DOORS[state.map] && DOORS[state.map][ch];
+  if (doorTarget && doorCooldown === 0) {
+    const back = world[doorTarget];
+    const backChar = Object.entries(DOORS[doorTarget]).find(([, tgt]) => tgt === state.map);
+    if (backChar) {
+      outer:
+      for (let y = 0; y < back.h; y++) {
+        for (let x = 0; x < back.w; x++) {
+          if (back.rows[y][x] === backChar[0]) {
+            const spots = [[x, y - 1], [x - 1, y], [x + 1, y], [x, y + 1]];
+            const spot = spots.find(([sx, sy]) => !solidAt(back, sx, sy));
+            if (spot) { setMap(doorTarget, spot[0], spot[1], true); return; }
+            break outer;
+          }
+        }
+      }
+    }
+    const spawn = findSpawn(doorTarget);
+    setMap(doorTarget, spawn.x, spawn.y, true);
+  }
+
+  const near = nearestEntity();
+  $("interact-hint").classList.toggle("hidden", !near);
+  if (near) $("interact-hint").textContent = `E – ${near.label}`;
+}
+
+function nearestEntity() {
+  const map = world[state.map];
+  let best = null, bestDist = 48;
+  for (const e of map.entities) {
+    const ex = e.x * TILE_SIZE + TILE_SIZE / 2;
+    const ey = e.y * TILE_SIZE + TILE_SIZE / 2;
+    const dist = Math.hypot(ex - state.px, ey - state.py);
+    if (dist < bestDist) { best = e; bestDist = dist; }
+  }
+  return best;
+}
+
+function tryInteract() {
+  const e = nearestEntity();
+  if (e) openOverlay(e);
+}
+
+function draw() {
+  const map = world[state.map];
+  for (let y = 0; y < map.h; y++) {
+    for (let x = 0; x < map.w; x++) {
+      const ch = map.rows[y][x];
+      const ent = ENTITIES[ch];
+      const t = ent ? TILE[ent.bg] : (TILE[ch] || TILE["#"]);
+      ctx.fillStyle = t.color;
+      ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+      if (t.rack) {
+        ctx.fillStyle = "#3fb27f";
+        for (let i = 0; i < 3; i++) ctx.fillRect(x * TILE_SIZE + 6 + i * 8, y * TILE_SIZE + 6, 4, 4);
+        ctx.fillStyle = "#f0c674";
+        for (let i = 0; i < 3; i++) ctx.fillRect(x * TILE_SIZE + 6 + i * 8, y * TILE_SIZE + 14, 4, 4);
+      }
+      if (t.desk) {
+        ctx.fillStyle = "#5d452a";
+        ctx.fillRect(x * TILE_SIZE + 4, y * TILE_SIZE + 4, TILE_SIZE - 8, TILE_SIZE - 8);
+      }
+      if (ch === "W") {
+        ctx.fillStyle = "#7fb3d9";
+        ctx.fillRect(x * TILE_SIZE + 4, y * TILE_SIZE + 8, TILE_SIZE - 8, TILE_SIZE - 20);
+      }
+      if (t.emoji) {
+        ctx.font = `${TILE_SIZE - 6}px serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(t.emoji, x * TILE_SIZE + TILE_SIZE / 2, y * TILE_SIZE + TILE_SIZE / 2 + 1);
+      }
+    }
+  }
+  for (const e of map.entities) {
+    ctx.font = `${TILE_SIZE - 6}px serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(e.emoji, e.x * TILE_SIZE + TILE_SIZE / 2, e.y * TILE_SIZE + TILE_SIZE / 2 + 1);
+  }
+  ctx.font = "24px serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(state.char ? state.char.emoji : "🧑‍💼", state.px, state.py + 1);
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  update(dt);
+  if (currentScreen === "screen-game") draw();
+  requestAnimationFrame(loop);
+}
+
+/* ---------------- Overlay-Dialoge ---------------- */
+function openOverlay(entity) {
+  paused = true;
+  $("overlay-title").textContent = entity.emoji + " " + entity.label;
+  const content = $("overlay-content");
   content.innerHTML = "";
-  CONTENT[id](content);
-  show("screen-location");
+  CONTENT[entity.action](content);
+  $("overlay").classList.remove("hidden");
 }
+function closeOverlay() {
+  $("overlay").classList.add("hidden");
+  paused = false;
+  save();
+}
+$("btn-overlay-close").addEventListener("click", closeOverlay);
 
 function dialogue(content, speaker, text) {
   const div = document.createElement("div");
@@ -157,7 +321,6 @@ function dialogue(content, speaker, text) {
   div.innerHTML = `<div class="speaker">${speaker}</div><div class="text">${text}</div>`;
   content.appendChild(div);
 }
-
 function choices(content, options) {
   const box = document.createElement("div");
   box.className = "choices";
@@ -170,8 +333,110 @@ function choices(content, options) {
   });
   content.appendChild(box);
 }
+function done(content, text) {
+  const msg = document.createElement("div");
+  msg.className = "dialogue";
+  msg.innerHTML = `<div class="text">✔ ${text || "Aufgabe erledigt! Fortsetzen: Esc oder ✖."}</div>`;
+  content.appendChild(msg);
+}
 
+function gated(content, flag, msg) {
+  if (state.flags[flag]) return false;
+  if (msg) toast(msg, true);
+  return true;
+}
+
+/* ---------------- Inhalte ---------------- */
 const CONTENT = {
+  /* --- Foyer: Besucherlenkung (physische Sicherheit) --- */
+  reception(content) {
+    if (state.flags.visitor) {
+      dialogue(content, "🛎️ Empfang", "Alle heutigen Besucher sind protokolliert und begleitet. Danke!");
+      return;
+    }
+    dialogue(content, "🛎️ Empfang", "Guten Morgen! Vorhin kam ein Techniker, der 'nur kurz zum Serverraum' wollte – ohne Termin. Wir brauchen ein Besucher-Protokoll. Nehmen Sie die Daten auf:");
+    const form = document.createElement("div");
+    form.innerHTML = `
+      <div class="form-row"><input id="vis-name" placeholder="Name des Besuchers" value="Techniker, T. Netter"></div>
+      <div class="form-row"><input id="vis-company" placeholder="Firma" value="Schnell-Service GmbH"></div>
+      <div class="form-row"><input id="vis-host" placeholder="Begleitung (Mitarbeitender)" value="Ich selbst"></div>
+      <div class="checklist">
+        <label><input type="checkbox" data-c="badge"> Besucherbadge mit Tagesgültigkeit ausgehändigt?</label>
+        <label><input type="checkbox" data-c="escort"> Begleitung während des Aufenthalts geregelt?</label>
+        <label><input type="checkbox" data-c="out"> Aus-/Eintrag mit Uhrzeit protokolliert?</label>
+      </div>`;
+    content.appendChild(form);
+    choices(content, [{
+      label: "📤 Besucher-Protokoll abschließen",
+      action: () => {
+        const checked = form.querySelectorAll("input[data-c]:checked").length;
+        if (checked < 3) { toast("Das Protokoll ist unvollständig – alle 3 Punkte nötig (Zutrittskonzept!).", true); return; }
+        dialogue(content, "🛎️ Empfang", "Perfekt – der Techniker wartet jetzt begleitet. Das Protokoll liegt in Ihren Dokumenten. Und: Er hatte keine Badgedatei dabei – gehen Sie später den Serverraum prüfen!");
+        registerDoc("visitor", {
+          visitors: [{
+            name: $("vis-name").value, company: $("vis-company").value,
+            host: $("vis-host").value, purpose: "Wartung Serverraum", badge: "Tagesbadge",
+          }],
+        });
+        state.flags.visitor = true;
+        addXp(60);
+        done(content);
+      },
+    }]);
+  },
+
+  /* --- Außenbereich: Social Engineering --- */
+  stranger(content) {
+    dialogue(content, "🕶️ Unbekannte Person", "Hey! Ich bin der neue IT-Dienstleister. Mein Ausweis? Hab ich vergessen – aber Sie kennen mich doch sicher vom Telefon. Lassen Sie mich kurz rein, ich muss nur was am Server 'updaten'.");
+    choices(content, [
+      {
+        label: "🚪 'Ohne Ausweis und Anmeldung kein Zutritt. Ich begleite Sie zum Empfang zur Registrierung.'",
+        action: () => {
+          dialogue(content, "🕶️ Unbekannte Person", "Registrierung? Vergessen Sie's … *geht schnell weg*");
+          dialogue(content, "🧠 deine Einschätzung", "Klassischer Social-Engineering-Versuch abgewehrt. Ohne Legitimation kein Zutritt – genau richtig. Das gehört auch in die Richtlinien-Kommunikation!");
+          addXp(40);
+          done(content);
+        },
+      },
+      {
+        label: "🔓 'Na gut, wenn Sie vom Telefon kommen, öffne ich kurz.'",
+        action: () => {
+          dialogue(content, "🚨 KONSEQUENZ", "Der Unbekannte verschafft sich Zutritt zum Gebäude. Stunden später fehlen dem Empfang zwei Laptops. Nicht jeder Zutritt ist dokumentiert – ein echter Sicherheitsvorfall.");
+          addXp(5);
+          dialogue(content, "🧠 deine Einschätzung", "Merkregel: Niemand kommt ohne Legitimation und Protokoll rein – egal wie glaubwürdig die Story klingt. Versuchen Sie es nochmal!");
+        },
+      },
+    ]);
+  },
+
+  /* --- Außenbereich: Aktenschredder / Dumpster Diving --- */
+  dumpster(content) {
+    if (state.flags.dumpster) {
+      dialogue(content, "🗑️ Mülltonne", "Keine Akten mehr auffindbar. Der Ayurveda ist gewahrt.");
+      return;
+    }
+    dialogue(content, "🗑️ Mülltonne (Papier)", "Sie öffnen die Tonne am Firmenrand: Kundendaten, Gehaltslisten und ein Organigramm – ungeschreddert. Was tun?");
+    choices(content, [
+      {
+        label: "🧯 Alles sofort bergen, vernichten lassen und eine Vernichtungsrichtlinie (DIN 66399) etablieren.",
+        action: () => {
+          dialogue(content, "🧠 deine Einschätzung", "Richtig: Data Disposal nach DIN 66399 – Vertraulichkeitsstufe mindestens P-4. Und das gehört als Regel in die Sicherheitsrichtlinie beim HR-Termin!");
+          state.flags.dumpster = true;
+          addXp(40);
+          done(content);
+        },
+      },
+      {
+        label: "🙈 Die Tonne zumachen – das ist Papierkram, nicht mein Bereich.",
+        action: () => {
+          dialogue(content, "🚨 KONSEQUENZ", "Abends fotografiert jemand die Dokumente am Zaun. Datenpanne mit Meldepflicht. Physische Sicherheit IST Ihr Bereich.");
+          addXp(5);
+        },
+      },
+    ]);
+  },
+
+  /* --- Management --- */
   management(content) {
     if (state.flags.management) {
       dialogue(content, "👔 Geschäftsführung", "Die Freigabe ist erteilt. Viel Erfolg beim ISMS-Aufbau!");
@@ -185,7 +450,7 @@ const CONTENT = {
           dialogue(content, "👔 Geschäftsführung", "Risiko und Prämie klingt gut. Sie haben meine Freigabe und ein Budget. Fangen Sie bei HR an!");
           addXp(50);
           state.flags.management = true;
-          registerXPDone(content);
+          done(content);
         },
       },
       {
@@ -203,14 +468,16 @@ const CONTENT = {
           dialogue(content, "👔 Geschäftsführung", "Das glaube ich Ihnen. Freigabe erteilt – los geht's bei HR!");
           addXp(50);
           state.flags.management = true;
-          registerXPDone(content);
+          done(content);
         },
       });
     }
     choices(content, opts);
   },
 
+  /* --- HR: Richtlinie --- */
   hr(content) {
+    if (gated(content, "management", "Ohne Management-Freigabe kann HR nicht arbeiten.")) return;
     if (state.flags.hr) {
       dialogue(content, "🧑‍💼 HR-Leitung", "Die Richtlinie ist kommuniziert. Neue Mitarbeitende werden beim Onboarding geschult.");
       return;
@@ -224,47 +491,52 @@ const CONTENT = {
       ["incident", "Sicherheitsvorfälle umgehend dem ISM melden"],
       ["phish", "Phishing-Mails nicht anklicken, Absender prüfen"],
       ["device", "Private Geräte nur mit Freigabe für Firmen-Daten"],
+      ["dispose", "Papier mit vertraulichen Daten nur geschreddert vernichten (DIN 66399)"],
+      ["badge", "Fremde Personen ohne Badge nicht durch Türen lassen (Tailgating)"],
     ];
     rules.forEach(([id, text]) => {
       const label = document.createElement("label");
       const cb = document.createElement("input");
       cb.type = "checkbox";
       cb.dataset.rule = id;
+      if (state.flags.dumpster && id === "dispose") cb.checked = true;
       label.appendChild(cb);
       label.appendChild(document.createTextNode(text));
       box.appendChild(label);
     });
     content.appendChild(box);
-    choices(content, [
-      {
-        label: "📤 Richtlinie finalisieren und freigeben",
-        action: () => {
-          const checked = [...box.querySelectorAll("input:checked")].map((cb) => cb.dataset.rule);
-          if (checked.length < 4) {
-            toast("HR will mindestens 4 Regeln in der Richtlinie.", true);
-            return;
-          }
-          const ruleTexts = {
-            pwd: "Passwörter müssen mindestens 12 Zeichen haben und dürfen nicht wiederverwendet werden.",
-            lock: "Geräte sind bei Verlassen des Arbeitsplatzes zu sperren.",
-            incident: "Sicherheitsvorfälle sind umgehend dem ISM zu melden.",
-            phish: "Verdächtige E-Mails (Phishing) dürfen nicht angeklickt werden; Absender sind zu prüfen.",
-            device: "Private Geräte dürfen Firmendaten nur nach Freigabe verarbeiten.",
-          };
-          const chosen = checked.map((id) => ruleTexts[id]);
-          dialogue(content, "🧑‍💼 HR-Leitung", "Sehr gut. Ich kommuniziere die Richtlinie an alle Mitarbeitenden. Das Dokument liegt in Ihrem Dokumente-Menü.");
-          registerDoc("policy", { rules: chosen, approvedBy: "Geschäftsführung", author: state.char.name });
-          state.flags.hr = true;
-          addXp(75);
-          registerXPDone(content);
-        },
+    choices(content, [{
+      label: "📤 Richtlinie finalisieren und freigeben",
+      action: () => {
+        const checked = [...box.querySelectorAll("input:checked")].map((cb) => cb.dataset.rule);
+        if (checked.length < 5) {
+          toast("HR will mindestens 5 Regeln in der Richtlinie.", true);
+          return;
+        }
+        const ruleTexts = {
+          pwd: "Passwörter müssen mindestens 12 Zeichen haben und dürfen nicht wiederverwendet werden.",
+          lock: "Geräte sind bei Verlassen des Arbeitsplatzes zu sperren.",
+          incident: "Sicherheitsvorfälle sind umgehend dem ISM zu melden.",
+          phish: "Verdächtige E-Mails (Phishing) dürfen nicht angeklickt werden; Absender sind zu prüfen.",
+          device: "Private Geräte dürfen Firmendaten nur nach Freigabe verarbeiten.",
+          dispose: "Papier mit vertraulichen Daten ist nach DIN 66399 zu vernichten (Schutzstufe mindestens P-4).",
+          badge: "Fremde Personen sind ohne Besucherbadge nicht einzulassen; Tailgating ist untersagt.",
+        };
+        const chosen = checked.map((id) => ruleTexts[id]);
+        dialogue(content, "🧑‍💼 HR-Leitung", "Sehr gut. Ich kommuniziere die Richtlinie an alle Mitarbeitenden. Das Dokument liegt in Ihrem Dokumente-Menü.");
+        registerDoc("policy", { rules: chosen, approvedBy: "Geschäftsführung", author: state.char.name });
+        state.flags.hr = true;
+        addXp(75);
+        done(content);
       },
-    ]);
+    }]);
   },
 
+  /* --- IT: ISO-27001-Quiz --- */
   it(content) {
+    if (gated(content, "hr", "Die IT will erst eine kommunizierte Richtlinie sehen.")) return;
     if (state.flags.it) {
-      dialogue(content, "🖥️ IT-Leitung", "Wir arbeiten nach den ISO-27001-Maßnahmen. Bei den Lieferanten brauchen Sie die Checkliste.");
+      dialogue(content, "🖥️ IT-Leitung", "Wir arbeiten nach den ISO-27001-Maßnahmen. Beim Einkauf bekommen Sie die Lieferantenliste.");
       return;
     }
     dialogue(content, "🖥️ IT-Leitung", "Bevor ich Ihnen meine Systeme und Lieferanten offenlege, beweisen Sie mir Ihr ISO-27001-Wissen. Drei Fragen:");
@@ -278,11 +550,11 @@ const CONTENT = {
         ],
       },
       {
-        q: "2) Was fordert Kapitel 5 der ISO 27001 zuerst?",
+        q: "2) Welche Reihenfolge entspricht dem ISMS-Prozess?",
         answers: [
-          ["Eine Risikobewertung mit behandelten Risiken.", true],
-          ["Eine Firewall für alle Systeme.", false],
-          ["Jährliche Betriebsfeiern.", false],
+          ["Risikobewertung → Risikobehandlung → Maßnahmen → Wirksamkeitsprüfung.", true],
+          ["Maßnahmen kaufen → hoffen → Audit.", false],
+          ["Passwort ändern → fertig.", false],
         ],
       },
       {
@@ -294,19 +566,18 @@ const CONTENT = {
         ],
       },
     ];
-    let score = 0;
-    let idx = 0;
+    let score = 0, idx = 0;
     const askQ = () => {
       if (idx >= quiz.length) {
         if (score >= 2) {
-          dialogue(content, "🖥️ IT-Leitung", `Stark! ${score}/3. Sie haben mein Vertrauen – die Lieferantenliste bekommen Sie von mir.`);
+          dialogue(content, "🖥️ IT-Leitung", `Stark! ${score}/3. Sie haben mein Vertrauen – die Lieferantenliste bekommen Sie vom Einkauf oben.`);
           addXp(state.char.id === "ciso" ? 120 : 60);
           state.flags.it = true;
-          registerXPDone(content);
+          done(content);
         } else {
           dialogue(content, "🖥️ IT-Leitung", `Nur ${score}/3. Üben Sie die ISO-27001-Grundlagen und kommen Sie wieder.`);
           score = 0; idx = 0;
-          choices(content, [{ label: "🔁 Nochmal probieren", action: () => { askQ(); } }]);
+          choices(content, [{ label: "🔁 Nochmal probieren", action: askQ }]);
         }
         return;
       }
@@ -315,7 +586,7 @@ const CONTENT = {
       choices(content, item.answers.map(([text, correct]) => ({
         label: text,
         action: () => {
-          if (correct) { score++; toast("Richtig! +1"); } else toast("Leider falsch.", true);
+          if (correct) { score++; toast("Richtig!"); } else toast("Leider falsch.", true);
           idx++;
           askQ();
         },
@@ -324,9 +595,11 @@ const CONTENT = {
     askQ();
   },
 
+  /* --- Einkauf: Lieferantenbogen --- */
   suppliers(content) {
+    if (gated(content, "it", "Der Einkauf wartet auf das Okay der IT.")) return;
     if (state.flags.supplier) {
-      dialogue(content, "📦 Lieferantenmanagement", "Der Lieferantenbogen liegt in Ihren Dokumenten. Weiter geht's mit der BIA.");
+      dialogue(content, "📦 Einkaufsleitung", "Der Lieferantenbogen liegt in Ihren Dokumenten. Weiter geht's mit der physischen Sicherheitsprüfung.");
       return;
     }
     dialogue(content, "📦 Einkaufsleitung", "Wir haben viele Lieferanten. Nehmen Sie den wichtigsten auf: 'CloudHost AG' – die hosten unser ERP. Füllen Sie den Prüfbogen aus:");
@@ -342,30 +615,80 @@ const CONTENT = {
         <label><input type="checkbox" data-c="exit"> Exit-Strategie / Datenrückgabe geregelt?</label>
       </div>`;
     content.appendChild(form);
-    choices(content, [
-      {
-        label: "📤 Lieferantenbogen finalisieren",
-        action: () => {
-          const checked = [...form.querySelectorAll("input[data-c]:checked")].length;
-          if (checked < 2) { toast("Mindestens 2 Prüfpunkte müssen bestätigt sein.", true); return; }
-          dialogue(content, "📦 Einkaufsleitung", "Bogen dokumentiert. Der Lieferant wird mit der nächsten Prüfung nachgefasst. Dokument liegt bereit.");
-          registerDoc("supplier", {
-            supplier: "CloudHost AG",
-            category: $("sup-category").value,
-            personalData: $("sup-pdata").value,
-            criticality: Number($("sup-crit").value),
-            measures: $("sup-measures").value,
-            assessment: "bewertet im ISMS-Prozess",
-          });
-          state.flags.supplier = true;
-          addXp(state.char.id === "auditorin" ? 150 : 75);
-          registerXPDone(content);
-        },
+    choices(content, [{
+      label: "📤 Lieferantenbogen finalisieren",
+      action: () => {
+        const checked = form.querySelectorAll("input[data-c]:checked").length;
+        if (checked < 2) { toast("Mindestens 2 Prüfpunkte müssen bestätigt sein.", true); return; }
+        dialogue(content, "📦 Einkaufsleitung", "Bogen dokumentiert. Und jetzt schauen Sie sich den Serverraum an – da war ja dieser 'Techniker' …");
+        registerDoc("supplier", {
+          supplier: "CloudHost AG",
+          category: $("sup-category").value,
+          personalData: $("sup-pdata").value,
+          criticality: Number($("sup-crit").value),
+          measures: $("sup-measures").value,
+          assessment: "bewertet im ISMS-Prozess",
+        });
+        state.flags.supplier = true;
+        addXp(state.char.id === "auditorin" ? 150 : 75);
+        done(content);
       },
-    ]);
+    }]);
   },
 
+  /* --- Serverraum: Physische Sicherheit --- */
+  serverroom(content) {
+    if (gated(content, "supplier", "Konzentrieren Sie sich erst auf die Lieferanten (Einkauf, 2. OG).")) return;
+    if (state.flags.physical) {
+      dialogue(content, "🧯 Serverraum-Checkpunkt", "Alle Checks grün. Der Serverraum ist physisch abgesichert.");
+      return;
+    }
+    dialogue(content, "🧯 Serverraum-Checkpunkt", "Sie betreten den Serverraum. Die Tür stand einen Spalt offen und die Besucherliste von heute fehlt. Prüfen Sie die physischen Kontrollen:");
+    const box = document.createElement("div");
+    box.className = "checklist";
+    const checks = [
+      ["door", "Zutritt nur mit Einzel-Freigabe (Badge + PIN), Tür schließt selbst"],
+      ["log", "Zutrittsprotokoll vollständig (auch den Techniker von heute nachtragen)"],
+      ["visitor", "Besucher nur begleitet, Badge mit Tagesgültigkeit"],
+      ["fire", "Brandschutz: Löschanlage/Feuerlöscher geprüft, Entrauchung frei"],
+      ["racks", "Racks verschlossen, keine offenen Kabeldurchführungen in der Wand"],
+      ["ups", "USV geprüft, Not-Aus gekennzeichnet"],
+    ];
+    checks.forEach(([id, text]) => {
+      const label = document.createElement("label");
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.dataset.c = id;
+      label.appendChild(cb);
+      label.appendChild(document.createTextNode(text));
+      box.appendChild(label);
+    });
+    content.appendChild(box);
+    choices(content, [{
+      label: "📤 Physische Sicherheits-Checkliste abschließen",
+      action: () => {
+        const checked = [...box.querySelectorAll("input:checked")].map((cb) => cb.dataset.c);
+        if (checked.length < 5) { toast("Mindestens 5 Checks müssen bestätigt sein.", true); return; }
+        const texts = {
+          door: "Zutritt nur mit Einzel-Freigabe (Badge + PIN), selbstschließende Tür",
+          log: "Zutrittsprotokoll vollständig geführt",
+          visitor: "Besucher nur in Begleitung mit Tagesbadge",
+          fire: "Brandschutz geprüft (Löschanlage, Entrauchung frei)",
+          racks: "Racks verschlossen, Wanddurchführungen abgedichtet",
+          ups: "USV geprüft, Not-Aus gekennzeichnet",
+        };
+        dialogue(content, "🧯 Serverraum-Checkpunkt", "Alle Maßnahmen dokumentiert. Der Raum ist jetzt physisch auf ISMS-Niveau – Checklist als Dokument abrufbar.");
+        registerDoc("physical", { checks: checked.map((id) => texts[id]) });
+        state.flags.physical = true;
+        addXp(state.char.id === "auditorin" ? 150 : 75);
+        done(content);
+      },
+    }]);
+  },
+
+  /* --- Krisenstab: BIA --- */
   bia(content) {
+    if (gated(content, "supplier", "Der Krisenstab wartet auf die Lieferanten- und Sicherheitsprüfung.")) return;
     if (state.flags.bia) {
       dialogue(content, "📈 Krisenstab", "Die BIA ist abgeschlossen. Erstellen Sie jetzt den KPI-Report, dann ist das ISMS-Grundgerüst komplett.");
       if (!state.flags.kpi) {
@@ -376,14 +699,20 @@ const CONTENT = {
               { name: "Schulungsteilnahme", target: "95 %", actual: "initiierend" },
               { name: "Gemeldete Vorfälle", target: "alle gemeldet", actual: "Meldeprozess aktiv" },
               { name: "Abgeschlossene Lieferantenbögen", target: "100 %", actual: "1 von 12" },
+              { name: "Besucher-Protokolle vollständig", target: "100 %", actual: state.flags.visitor ? "ja" : "nein" },
+              { name: "Physische Checks Serverraum", target: "100 %", actual: state.flags.physical ? "ja" : "nein" },
             ]});
             state.flags.kpi = true;
             addXp(100);
-            dialogue(content, "🏁 Geschäftsführung", "Stark! Das ISMS-Grundgerüst steht: Richtlinie, Lieferantenbogen, BIA und KPI-Report. Sie sind befördert – Level 1 geschafft!");
-            registerXPDone(content);
+            dialogue(content, "🏁 Geschäftsführung", "Stark! Das ISMS-Grundgerüst steht: Richtlinie, Lieferantenbogen, physische Checks, BIA und KPI-Report. Sie sind befördert – Level 1 geschafft!");
+            done(content);
           },
         }]);
       }
+      return;
+    }
+    if (!state.flags.physical) {
+      dialogue(content, "📈 Krisenstab", "Für eine belastbare BIA brauche ich erst die physischen Checks im Serverraum. Die Tür stand zuletzt offen …");
       return;
     }
     dialogue(content, "📈 Krisenstab-Leiterin", "Für die Business Impact Analyse: Bewerten Sie unsere Kernprozesse nach Ausfallzeit (RTO) und Schaden.");
@@ -401,42 +730,49 @@ const CONTENT = {
       return tr;
     });
     content.appendChild(table);
-    choices(content, [
-      {
-        label: "📤 BIA abschließen und dokumentieren",
-        action: () => {
-          const data = rows.map((tr) => ({
-            name: tr.cells[0].textContent,
-            rto: tr.querySelector("[data-rto]").value,
-            damage: tr.querySelector("[data-dmg]").value,
-            criticality: Number(tr.querySelector("[data-crit]").value),
-          }));
-          const highRisk = data.some((d) => d.criticality >= 4);
-          dialogue(content, "📈 Krisenstab-Leiterin", highRisk
-            ? "Kritikalität ≥ 4 erkannt – das ERP benötigt Schutzmaßnahmen mit höchster Priorität. Gute Arbeit, die BIA ist dokumentiert."
-            : "Bewertung abgeschlossen – prüfen Sie, ob alle kritischen Prozesse korrekt eingestuft sind.");
-          registerDoc("bia", { processes: data });
-          state.flags.bia = true;
-          addXp(state.char.id === "auditorin" ? 150 : 75);
-          registerXPDone(content);
-        },
+    choices(content, [{
+      label: "📤 BIA abschließen und dokumentieren",
+      action: () => {
+        const data = rows.map((tr) => ({
+          name: tr.cells[0].textContent,
+          rto: tr.querySelector("[data-rto]").value,
+          damage: tr.querySelector("[data-dmg]").value,
+          criticality: Number(tr.querySelector("[data-crit]").value),
+        }));
+        const highRisk = data.some((d) => d.criticality >= 4);
+        dialogue(content, "📈 Krisenstab-Leiterin", highRisk
+          ? "Kritikalität ≥ 4 erkannt – das ERP benötigt Schutzmaßnahmen mit höchster Priorität. Gute Arbeit, die BIA ist dokumentiert."
+          : "Bewertung abgeschlossen – prüfen Sie, ob alle kritischen Prozesse korrekt eingestuft sind.");
+        registerDoc("bia", { processes: data });
+        state.flags.bia = true;
+        addXp(state.char.id === "auditorin" ? 150 : 75);
+        done(content);
       },
-    ]);
+    }]);
   },
 };
 
-function registerXPDone(content) {
-  const msg = document.createElement("div");
-  msg.className = "dialogue";
-  msg.innerHTML = `<div class="text">✔ Aufgabe erledigt! Zurück zur Karte – <strong>Dokumente</strong> können Sie jetzt herunterladen oder per Mail zusenden.</div>`;
-  content.appendChild(msg);
-  renderMap();
+/* ---------------- Questlog ---------------- */
+function renderQuestLog() {
+  const log = $("quest-log");
+  const quests = [
+    ["management", "👔 Freigabe beim Management erhalten"],
+    ["visitor", "🛎️ Besucher-Protokoll am Empfang erstellen"],
+    ["hr", "🧑‍💼 Sicherheitsrichtlinie mit HR erstellen"],
+    ["it", "🖥️ ISO-27001-Check in der IT bestehen"],
+    ["supplier", "📦 Lieferantenbogen beim Einkauf erstellen"],
+    ["physical", "🧯 Physische Checks im Serverraum abschließen"],
+    ["bia", "📈 Business Impact Analyse abschließen"],
+    ["kpi", "📊 KPI-Report erstellen (Endgame)"],
+  ];
+  log.innerHTML = "<h3>📋 Questlog</h3>" + quests.map(
+    ([f, text]) => `<li class="${state.flags[f] ? "done" : ""}">${text}</li>`
+  ).join("");
 }
 
 /* ---------------- Dokumente ---------------- */
-
 $("btn-docs").addEventListener("click", () => { renderDocs(); show("screen-docs"); });
-$("btn-docs-back").addEventListener("click", () => show("screen-map"));
+$("btn-docs-back").addEventListener("click", () => show("screen-game"));
 
 function renderDocs() {
   const list = $("doc-list");
@@ -495,10 +831,9 @@ async function mailDoc(type) {
 }
 
 /* ---------------- Postfach ---------------- */
-
 $("btn-inbox").addEventListener("click", async () => {
   const list = $("inbox-list");
-  list.innerHTML = "<p class='hint'>Lade ...</p>";
+  list.innerHTML = "<p class='hint'>Lade …</p>";
   show("screen-inbox");
   const resp = await fetch("/api/mail/inbox");
   const data = await resp.json();
@@ -514,9 +849,7 @@ $("btn-inbox").addEventListener("click", async () => {
     list.appendChild(item);
   });
 });
-$("btn-inbox-back").addEventListener("click", () => show("screen-map"));
+$("btn-inbox-back").addEventListener("click", () => show("screen-game"));
 
-/* ---------------- Navigation ---------------- */
-
-$("btn-map").addEventListener("click", () => { renderMap(); show("screen-map"); });
-$("btn-back").addEventListener("click", () => { renderMap(); show("screen-map"); });
+/* ---------------- Start ---------------- */
+requestAnimationFrame(loop);
