@@ -46,8 +46,14 @@
 - [ ] Charakter-Walk-Animationen (Mara/Ben, 4 Richtungen)
 - [ ] Kamera-/Licht-Politur, Sound (Schritte, Benachrichtigungen)
 
-## Phase 6 – Betrieb & Verbreitung
+## Phase 6 – Betrieb, Verbreitung & Real-Life-Consequences
 
 - [ ] Deployment (Docker, Hoster, HTTPS), Backup & Restore
 - [ ] Onboarding für neue Firmen/Gruppen („eine Stunde ISM-Unterricht")
 - [ ] Auswertungen: Export von Log + KPIs als Schulungsnachweis
+- [ ] **Connector-Framework** (siehe MMO-PARALLELEN.md): Confluence-Export,
+      Excel-Listen (IT-Ausstattung, KPIs), echte Freigabe-Mails
+- [ ] **Federation**: Server-zu-Server-Lieferantenbeziehungen, signierte
+      Supplier-Scores statt Fragebögen
+- [ ] **Profil-Export**: ISM-Level portabel zwischen Firmenservern
+- [ ] **Steam-Release**: Electron/Tauri-Wrapper, Steamworks-Account
