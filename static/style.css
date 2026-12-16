@@ -115,6 +115,22 @@ table.bia select { background: #0d1117; color: #e6edf3; border: 1px solid #30363
 
 .doc-actions { margin-top: 12px; }
 
+.inv-sub { margin: 16px 0 10px; color: #d29922; font-size: 1.05rem; }
+.item-card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 14px; }
+.item-card.deployed { border-color: #238636; }
+.item-card.missing { opacity: .45; }
+.item-card h3 { color: #58a6ff; font-size: .95rem; margin: 6px 0 4px; }
+.item-card p { color: #8b949e; font-size: .85rem; }
+.item-status { margin-top: 8px; font-size: .8rem; font-weight: 600; }
+.item-status.ok { color: #2ea043; }
+.item-status.warn { color: #f85149; }
+.item-status.done { color: #d29922; }
+table.raci { width: 100%; border-collapse: collapse; margin: 12px 0; }
+table.raci th, table.raci td { border: 1px solid #30363d; padding: 6px; text-align: center; font-size: .85rem; }
+table.raci th { background: #21262d; color: #58a6ff; }
+table.raci td:first-child { text-align: left; }
+table.raci select { background: #0d1117; color: #e6edf3; border: 1px solid #30363d; border-radius: 4px; padding: 4px 6px; }
+
 .inbox-item {
   background: #161b22; border: 1px solid #30363d; border-radius: 10px;
   padding: 14px; margin-bottom: 10px; color: #8b949e;

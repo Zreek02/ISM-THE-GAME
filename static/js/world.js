@@ -34,6 +34,8 @@ const ENTITIES = {
   Z: { emoji: "🗑️", label: "Mülltonne (Papier)", action: "dumpster", bg: "G" },
   Y: { emoji: "🧯", label: "Serverraum-Checkpunkt", action: "serverroom", bg: "." },
   O: { emoji: "🗂️", label: "ISMS-Ablage – Statement of Applicability", action: "soa", bg: "C" },
+  Q: { emoji: "🧭", label: "Organigramm – Rollen & RACI", action: "orgchart", bg: "C" },
+  A: { emoji: "🛠️", label: "Technik-Workshop – Action-Items verbauen", action: "workshop", bg: "C" },
 };
 
 /* Türkarten: char -> Zielkarte */
@@ -90,7 +92,7 @@ const MAPS = {
       "#M.....#....H.....#",
       "#......#....B.....#",
       "#..B...#..........#",
-      "#......#..PP......#",
+      "#......#..Q.......#",
       "#..PP..#..........#",
       "#......#....B.....#",
       "#......#..........#",
@@ -109,7 +111,7 @@ const MAPS = {
       "#..B....#....B.....#",
       "#.......#.....O....#",
       "#..PP...#....K.....#",
-      "#.......#....B.....#",
+      "#..A....#....B.....#",
       "#.......#..PP......#",
       "#...................#",
       "#........@.........#",

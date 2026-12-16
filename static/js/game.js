@@ -2,11 +2,14 @@
 const SAVE_KEY = "ism_save_v2";
 const TILE_SIZE = 32;
 
+const DEFAULT_FLAGS = { management: false, visitor: false, hr: false, roles: false, raci: false, access: false, it: false, supplier: false, soa: false, physical: false, bia: false, kpi: false };
+
 const state = {
   char: null,
   company: null,
   xp: 0,
-  flags: { management: false, visitor: false, hr: false, it: false, supplier: false, soa: false, physical: false, bia: false, kpi: false },
+  flags: { ...DEFAULT_FLAGS, dumpster: false },
+  deployed: {}, // action-item id -> true
   docs: [], // [{type, payload}]
   localReplies: [], // Demo-Modus: simulierte Mail-Antworten
   kpiData: null,
@@ -47,18 +50,33 @@ const SOA_CONTROLS = [
   { key: "a524", name: "A.5.24–A.5.28 – Incident Management & Kommunikation", required: (c) => c.size !== "klein", always: false },
 ];
 
+/* Action-Items: grants = Flag, ab der man das Item besitzt; req = Flags, die zum Verbauen nötig sind */
+const ALL_ITEMS = [
+  { id: "wlan", emoji: "📶", name: "WLAN-Segmentierung (Gast-Netz/VLAN)", grants: "it", req: ["access"], desc: "Trennt Gast- und Firmennetz. Braucht erst die Zugriffsrichtlinie." },
+  { id: "2fa", emoji: "🔐", name: "2FA für alle Accounts", grants: "it", req: ["raci"], desc: "Zwei-Faktor-Schutz rollenbasiert eingeführt. Braucht die RACI-Matrix." },
+  { id: "vuln", emoji: "🐞", name: "Schwachstellen-Management", grants: "it", req: ["it"], desc: "Regelmäßiges Scannen und Patchen nach A.8.8." },
+  { id: "shredder", emoji: "🗑️", name: "DIN-66399-Aktenvernichtung", grants: "dumpster", req: [], desc: "Geschützte Papierentsorgung inkl. Container-Service." },
+  { id: "awareness", emoji: "🎓", name: "Awareness-Training-Kit", grants: "management", req: [], desc: "Materialien für Schulungen und Onboarding." },
+  { id: "badges", emoji: "🪪", name: "Besucher-Badge-System", grants: "visitor", req: [], desc: "Tagesbadges mit Protokollierung am Empfang." },
+  { id: "av", emoji: "📜", name: "AV-Vertrags-Vorlage (Art. 28 DSGVO)", grants: "supplier", req: [], desc: "Standardvertrag für Lieferanten-Datenverarbeitung." },
+  { id: "drp", emoji: "🚨", name: "Notfallhandbuch-Vorlage", grants: "physical", req: ["bia"], desc: "Incident-Response- und Notfallpläne. Braucht die BIA." },
+];
+
 const DOC_DEFS = {
   policy: { name: "Informationssicherheits-Richtlinie", file: "Informationssicherheits-Richtlinie.docx" },
   supplier: { name: "Lieferantenbogen", file: "Lieferantenbogen.docx" },
   physical: { name: "Physische Sicherheits-Checkliste", file: "Physische-Sicherheits-Checkliste.docx" },
   visitor: { name: "Besucher-Protokoll", file: "Besucher-Protokoll.docx" },
   soa: { name: "Statement of Applicability", file: "Statement-of-Applicability.docx" },
+  roles: { name: "Rollenkonzept", file: "Rollenkonzept.docx" },
+  raci: { name: "RACI-Matrix", file: "RACI-Matrix.docx" },
+  access: { name: "Zugriffsrichtlinie", file: "Zugriffsrichtlinie.docx" },
   bia: { name: "Business Impact Analyse", file: "Business-Impact-Analyse.docx" },
   kpi: { name: "KPI-Report", file: "KPI-Report.docx" },
 };
 
 const $ = (id) => document.getElementById(id);
-const screens = ["screen-title", "screen-char", "screen-scope", "screen-game", "screen-docs", "screen-inbox"];
+const screens = ["screen-title", "screen-char", "screen-scope", "screen-game", "screen-inventory", "screen-docs", "screen-inbox"];
 let currentScreen = "screen-title";
 let backendOnline = null; // null = unbekannt, true/false nach Check
 
@@ -152,7 +170,8 @@ $("btn-scope-confirm").addEventListener("click", () => {
   const size = $("company-size").value;
   state.company = { name, industry, size };
   state.xp = 0;
-  state.flags = { management: false, visitor: false, hr: false, it: false, supplier: false, soa: false, physical: false, bia: false, kpi: false };
+  state.flags = { ...DEFAULT_FLAGS, dumpster: false };
+  state.deployed = {};
   state.docs = [];
   state.localReplies = [];
   state.kpiData = null;
@@ -452,6 +471,7 @@ const CONTENT = {
         });
         state.flags.visitor = true;
         addXp(60);
+        toast("🎒 Action-Item erhalten: Besucher-Badge-System");
         done(content);
       },
     }]);
@@ -467,6 +487,7 @@ const CONTENT = {
           dialogue(content, "🕶️ Unbekannte Person", "Registrierung? Vergessen Sie's … *geht schnell weg*");
           dialogue(content, "🧠 deine Einschätzung", "Klassischer Social-Engineering-Versuch abgewehrt. Ohne Legitimation kein Zutritt – genau richtig. Das gehört auch in die Richtlinien-Kommunikation!");
           addXp(40);
+          toast("🎒 Action-Item erhalten: Awareness-Training-Kit");
           done(content);
         },
       },
@@ -495,6 +516,7 @@ const CONTENT = {
           dialogue(content, "🧠 deine Einschätzung", "Richtig: Data Disposal nach DIN 66399 – Vertraulichkeitsstufe mindestens P-4. Und das gehört als Regel in die Sicherheitsrichtlinie beim HR-Termin!");
           state.flags.dumpster = true;
           addXp(40);
+          toast("🎒 Action-Item erhalten: DIN-66399-Aktenvernichtung");
           done(content);
         },
       },
@@ -522,6 +544,7 @@ const CONTENT = {
           dialogue(content, "👔 Geschäftsführung", "Risiko und Prämie klingt gut. Freigabe erteilt – und definieren Sie den Scope sauber. Fangen Sie beim Empfang und HR an!");
           addXp(50);
           state.flags.management = true;
+          toast("🎒 Action-Item erhalten: Awareness-Training-Kit");
           done(content);
         },
       },
@@ -559,10 +582,11 @@ const CONTENT = {
   /* --- HR: Richtlinie --- */
   hr(content) {
     if (gated(content, "management", "Ohne Management-Freigabe kann HR nicht arbeiten.")) return;
-    if (state.flags.hr) {
-      dialogue(content, "🧑‍💼 HR-Leitung", "Die Richtlinie ist kommuniziert. Neue Mitarbeitende werden beim Onboarding geschult.");
+    if (state.flags.hr && state.flags.roles) {
+      dialogue(content, "🧑‍💼 HR-Leitung", "Richtlinie und Rollenkonzept stehen. Die Rollenzuweisung erfolgt am Organigramm (flur unten).");
       return;
     }
+    if (!state.flags.hr) {
     dialogue(content, "🧑‍💼 HR-Leitung", "Eine Sicherheitsrichtlinie? Gut – aber die Regeln müssen für alle verständlich sein. Wählen Sie die Kernregeln-Sätze aus:");
     const box = document.createElement("div");
     box.className = "checklist";
@@ -608,7 +632,127 @@ const CONTENT = {
         registerDoc("policy", { rules: chosen, approvedBy: "Geschäftsführung", author: state.char.name });
         state.flags.hr = true;
         addXp(75);
-        done(content);
+        done(content, "Nächster Schritt bei HR: Rollen & Verantwortlichkeiten klären!");
+      },
+    }]);
+    return;
+    }
+    /* Stufe 2: Rollen definieren */
+    dialogue(content, "🧑‍💼 HR-Leitung", "Bevor Sie irgendwo Zugriffe oder Technik planen: Welche Rollen gibt es bei uns überhaupt im Security-Kontext? Wählen Sie die Rollen für das Rollenkonzept aus:");
+    const rbox = document.createElement("div");
+    rbox.className = "checklist";
+    const rolesDef = [
+      ["ism", "ISM – Integrated Security Manager/in (ISMS-Betrieb)", true],
+      ["itadmin", "IT-Administrator/in (Systeme & Zugriffe)", true],
+      ["dsb", "Datenschutzbeauftragte/r (DSGVO)", true],
+      ["hrdev", "HR-Entwicklung (Schulungen, Onboarding)", false],
+      ["fachbereich", "Fachbereichsleitung (Prozessverantwortung)", false],
+      ["notfall", "Notfall-/Krisenbeauftragte/r", false],
+    ];
+    rolesDef.forEach(([id, text, req]) => {
+      const label = document.createElement("label");
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.dataset.role = id;
+      if (req) cb.checked = true;
+      label.appendChild(cb);
+      label.appendChild(document.createTextNode(text + (req ? " (Pflicht)" : "")));
+      rbox.appendChild(label);
+    });
+    content.appendChild(rbox);
+    choices(content, [{
+      label: "📤 Rollenkonzept finalisieren",
+      action: () => {
+        const checked = [...rbox.querySelectorAll("input:checked")].map((cb) => cb.dataset.role);
+        if (!checked.includes("ism") || !checked.includes("itadmin") || !checked.includes("dsb")) {
+          toast("ISM, IT-Administration und Datenschutz sind Pflichtrollen.", true);
+          return;
+        }
+        const desc = {
+          ism: "Betrieb und Weiterentwicklung des ISMS, Bericht an die Geschäftsführung",
+          itadmin: "Administration der Systeme, Zugriffsverwaltung, Technical Measures",
+          dsb: "Datenschutz-Compliance (DSGVO), Meldewesen bei Datenpannen",
+          hrdev: "Schulungsplanung, Onboarding, Richtlinien-Kommunikation",
+          fachbereich: "Prozessverantwortung und Risiko-Bewertung im Fachbereich",
+          notfall: "Krisenmanagement, Notfallpläne, Incident-Response-Koordination",
+        };
+        const names = {
+          ism: "ISM", itadmin: "IT-Administrator/in", dsb: "Datenschutzbeauftragte/r",
+          hrdev: "HR-Entwicklung", fachbereich: "Fachbereichsleitung", notfall: "Notfallbeauftragte/r",
+        };
+        registerDoc("roles", { roles: checked.map((id) => ({ name: names[id], description: desc[id] })) });
+        dialogue(content, "🧑‍💼 HR-Leitung", "Rollenkonzept dokumentiert. Ordnen Sie die Rollen jetzt am Organigramm im Flur konkreten Aufgaben zu – daraus wird die RACI-Matrix.");
+        state.flags.roles = true;
+        addXp(75);
+        done(content, "Weiter am Organigramm (im Flur): Rollen zuweisen → RACI-Matrix.");
+      },
+    }]);
+  },
+
+  /* --- Organigramm: Rollenzuweisung & RACI --- */
+  orgchart(content) {
+    if (gated(content, "roles", "Für die RACI-Matrix brauche ich zuerst das Rollenkonzept von HR.")) return;
+    if (state.flags.raci) {
+      dialogue(content, "🧭 Organigramm", "Die RACI-Matrix ist dokumentiert. Die Zugriffsrichtlinie erstellen Sie bei der IT.");
+      return;
+    }
+    dialogue(content, "🧭 Organigramm", "Rollenkonzept liegt vor. Weisen Sie jeder Aufgabe die RACI-Werte zu – pro Aufgabe genau EIN 'A' (Accountable) und mindestens ein 'R' (Responsible):");
+    const tasks = [
+      "Informationssicherheits-Richtlinie pflegen",
+      "Zutrittskontrolle Serverraum",
+      "Incident-Response & Vorfallmeldung",
+      "Schulungen & Awareness",
+    ];
+    const roleCols = ["ISM", "IT-Admin", "GF", "Fachbereich", "DSB", "Notfall"];
+    const table = document.createElement("table");
+    table.className = "raci";
+    table.innerHTML = "<tr><th>Aufgabe</th>" + roleCols.map((r) => `<th>${r}</th>`).join("") + "</tr>";
+    const defaults = [
+      ["A", "C", "I", "C", "C", "I"],
+      ["C", "A", "I", "I", "I", "C"],
+      ["R", "R", "I", "C", "C", "A"],
+      ["R", "C", "I", "A", "C", "C"],
+    ];
+    const rows = tasks.map((task, ti) => {
+      const tr = document.createElement("tr");
+      const nameTd = document.createElement("td");
+      nameTd.textContent = task;
+      tr.appendChild(nameTd);
+      roleCols.forEach((role, ri) => {
+        const td = document.createElement("td");
+        const sel = document.createElement("select");
+        sel.dataset.task = ti;
+        ["R", "A", "C", "I"].forEach((v) => {
+          const opt = document.createElement("option");
+          opt.value = v;
+          opt.textContent = v;
+          if (defaults[ti][ri] === v) opt.selected = true;
+          sel.appendChild(opt);
+        });
+        td.appendChild(sel);
+        tr.appendChild(td);
+      });
+      table.appendChild(tr);
+      return tr;
+    });
+    content.appendChild(table);
+    choices(content, [{
+      label: "📤 RACI-Matrix finalisieren",
+      action: () => {
+        const tasksOut = tasks.map((name, ti) => {
+          const raci = [...table.querySelectorAll('select[data-task="' + ti + '"]')].map((s) => s.value);
+          return { name, raci, aCount: raci.filter((v) => v === "A").length, rCount: raci.filter((v) => v === "R").length };
+        });
+        const bad = tasksOut.filter((t) => t.aCount !== 1 || t.rCount < 1);
+        if (bad.length) {
+          toast("Jede Aufgabe braucht genau ein 'A' (Accountable) und mindestens ein 'R'.", true);
+          return;
+        }
+        dialogue(content, "🧭 Organigramm", "RACI-Matrix steht – jede Aufgabe hat eine accountable Rolle. Mit dieser Basis kann die IT die rollenbasierte Zugriffsrichtlinie erstellen. Und der Technik-Workshop wartet auf Ihre Action-Items (2. OG)!");
+        registerDoc("raci", { roles: roleCols, tasks: tasksOut.map((t) => ({ name: t.name, raci: t.raci })) });
+        state.flags.raci = true;
+        addXp(90);
+        done(content, "Weiter: bei der IT die Zugriffsrichtlinie erstellen (im IT-Dialog wählen).");
       },
     }]);
   },
@@ -651,6 +795,7 @@ const CONTENT = {
             dialogue(content, "🖥️ IT-Leitung", `Stark! ${score}/3. Sie haben mein Vertrauen – die Lieferantenliste bekommen Sie vom Einkauf, die SoA-Ablage steht im Flur.`);
             addXp(state.char.id === "ciso" ? 120 : 60);
             state.flags.it = true;
+            toast("🎒 Action-Items erhalten: WLAN-Segmentierung, 2FA, Schwachstellen-Management");
             done(content);
           } else {
             dialogue(content, "🖥️ IT-Leitung", `Nur ${score}/3. Üben Sie die ISO-27001-Grundlagen und kommen Sie wieder.`);
@@ -673,8 +818,29 @@ const CONTENT = {
       askQ();
       return;
     }
-    /* Quiz bestanden: Menü mit Kennzahlen & Vorfällen */
-    dialogue(content, "🖥️ IT-Leitung", "Was brauchen Sie? Für den KPI-Report und die Vorfallstatistik haben Sie zwei Wege: Sie tippen die Zahlen selbst ein – oder Sie fragen mich per Mail, dann schicke ich Ihnen die aktuelle Auswertung ins Postfach.");
+    /* Quiz bestanden: Menü mit Zugriffsrichtlinie + Kennzahlen & Vorfällen */
+    dialogue(content, "🖥️ IT-Leitung", "Was brauchen Sie? Ich kann die rollenbasierte Zugriffsrichtlinie erstellen (braucht Rollenkonzept + RACI) – oder Sie holen Kennzahlen und Vorfälle für den KPI-Report (eintippen oder per Mail anfragen).");
+    const accessOpt = {
+      label: "🔐 Rollenbasierte Zugriffsrichtlinie erstellen",
+      action: () => {
+        if (gated(content, "raci", "Ohne fertige RACI-Matrix (Organigramm, 1. OG) keine Zugriffsrichtlinie – Reihenfolge!")) return;
+        if (state.flags.access) {
+          toast("Die Zugriffsrichtlinie existiert bereits – jetzt Action-Items im Workshop verbauen!");
+          return;
+        }
+        const rules = [
+          "Benutzerkonten werden rollenbasiert gemäß RACI-Matrix vergeben (Least Privilege).",
+          "Bei Rollenwechsel werden Zugriffe innerhalb von 5 Arbeitstagen angepasst.",
+          "Gast-Netz (WLAN) wird vom Firmennetz segmentiert (VLAN) – Umsetzung im Technik-Workshop.",
+          "Privilegierte Zugriffe werden protokolliert und regelmäßig geprüft.",
+        ];
+        dialogue(content, "🖥️ IT-Leitung", "Zugriffsrichtlinie erstellt – rollenbasiert nach Ihrer RACI-Matrix. Damit sind die Voraussetzungen da, um im Technik-Workshop die WLAN-Segmentierung zu verbauen!");
+        registerDoc("access", { rules, wlanNote: "Die technische Umsetzung der Netzsegmentierung erfolgt über die Action-Items im Technik-Workshop (2. OG)." });
+        state.flags.access = true;
+        addXp(90);
+        done(content, "Weiter: Technik-Workshop (2. OG) – Action-Items verbauen!");
+      },
+    };
     const form = document.createElement("div");
     form.innerHTML = `
       <div class="form-row"><input id="kpi-schulung" placeholder="Schulungsteilnahme (z. B. 78 %)"></div>
@@ -682,6 +848,7 @@ const CONTENT = {
       <div class="form-row"><input id="kpi-suppliers" placeholder="Abgeschlossene Lieferantenbögen (z. B. 8 von 18)"></div>`;
     content.appendChild(form);
     choices(content, [
+      accessOpt,
       {
         label: "✉️ Per Mail bei der IT anfragen (Antwort kommt ins Postfach)",
         action: async () => {
@@ -739,7 +906,7 @@ const CONTENT = {
             { name: "Abgeschlossene Lieferantenbögen", target: "100 %", actual: suppliers },
             { name: "Besucher-Protokolle vollständig", target: "100 %", actual: state.flags.visitor ? "ja" : "nein" },
             { name: "Physische Checks Serverraum", target: "100 %", actual: state.flags.physical ? "ja" : "nein" },
-          ]});
+          ], measures: ALL_ITEMS.filter((i) => state.deployed[i.id]).map((i) => `${i.emoji} ${i.name}`) });
           state.flags.kpi = true;
           addXp(100);
           dialogue(content, "🏁 Geschäftsführung", "Stark! Das ISMS-Grundgerüst steht: Richtlinie, SoA, Lieferantenbogen, physische Checks, BIA und ein KPI-Report mit echten Zahlen. Sie sind befördert – Level 1 geschafft!");
@@ -785,6 +952,7 @@ const CONTENT = {
         });
         state.flags.supplier = true;
         addXp(state.char.id === "auditorin" ? 150 : 75);
+        toast("🎒 Action-Item erhalten: AV-Vertrags-Vorlage");
         done(content);
       },
     }]);
@@ -899,9 +1067,62 @@ const CONTENT = {
         registerDoc("physical", { checks: checked.map((id) => texts[id]) });
         state.flags.physical = true;
         addXp(state.char.id === "auditorin" ? 150 : 75);
+        toast("🎒 Action-Item erhalten: Notfallhandbuch-Vorlage");
         done(content);
       },
     }]);
+  },
+
+  /* --- Technik-Workshop: Action-Items verbauen --- */
+  workshop(content) {
+    if (gated(content, "management", "Ohne Management-Freigabe gibt es kein Budget für den Workshop.")) return;
+    dialogue(content, "🛠️ Technik-Workshop", "Hier verbauen Sie erworbene Action-Items zu echten Maßnahmen. Wichtig: Manche brauchen Voraussetzungen – die WLAN-Segmentierung z. B. erst die Zugriffsrichtlinie (IT), 2FA die RACI-Matrix.");
+    const list = document.createElement("div");
+    list.className = "card-list";
+    let deployedCount = 0;
+    ALL_ITEMS.forEach((item) => {
+      const owned = state.flags[item.grants];
+      const deployed = state.deployed[item.id];
+      const reqOk = item.req.every((f) => state.flags[f]);
+      if (deployed) deployedCount++;
+      const card = document.createElement("div");
+      card.className = "item-card" + (deployed ? " deployed" : owned ? "" : " missing");
+      const status = deployed
+        ? `<p class="item-status done">✔ verbaut</p>`
+        : !owned
+          ? `<p class="item-status warn">🔒 noch nicht erworben (Quest: ${item.grants === "dumpster" ? "Mülltonne außen" : item.grants === "visitor" ? "Empfang" : item.grants === "management" ? "Management" : item.grants === "supplier" ? "Einkauf" : item.grants === "physical" ? "Serverraum" : item.grants === "it" ? "IT-Quiz" : item.grants})</p>`
+          : reqOk
+            ? `<p class="item-status ok">bereit zum Verbauen</p>`
+            : `<p class="item-status warn">⚠ Voraussetzung fehlt: ${item.req.map((f) => ({ access: "Zugriffsrichtlinie", raci: "RACI-Matrix", it: "IT-Quiz", bia: "BIA" }[f] || f)).join(", ")}</p>`;
+      card.innerHTML = `<div class="card-emoji">${item.emoji}</div><h3>${item.name}</h3><p>${item.desc}</p>`;
+      if (owned && !deployed && reqOk) {
+        const btn = document.createElement("button");
+        btn.className = "btn-small";
+        btn.style.margin = "8px 0 0";
+        btn.textContent = "🔧 Verbauen";
+        btn.addEventListener("click", () => {
+          state.deployed[item.id] = true;
+          addXp(40);
+          toast(`🔧 Maßnahme umgesetzt: ${item.name} (+40 XP)`);
+          const cl = card.className.replace(/ missing|/, "");
+          card.className = cl + " deployed";
+          statusEl.innerHTML = `<p class="item-status done">✔ verbaut</p>`;
+          btn.remove();
+          const total = ALL_ITEMS.filter((i) => state.deployed[i.id]).length;
+          if (total === ALL_ITEMS.length) {
+            dialogue(content, "🏆 Technik-Workshop", "Alle Maßnahmen verbaut! Das Sicherheitsniveau ist auf Zielniveau – das sieht auch der Auditor gern.");
+          }
+          save();
+        });
+        card.appendChild(btn);
+      }
+      const statusEl = document.createElement("div");
+      card.appendChild(statusEl);
+      statusEl.innerHTML = status;
+      list.appendChild(card);
+    });
+    content.appendChild(list);
+    dialogue(content, "🛠️ Technik-Workshop", `Umgesetzte Maßnahmen: ${deployedCount} von ${ALL_ITEMS.length}. Verbuchte Maßnahmen fließen später in den KPI-Report ein.`);
   },
 
   /* --- Krisenstab: BIA --- */
@@ -967,7 +1188,10 @@ function renderQuestLog() {
     ["management", "👔 Freigabe beim Management erhalten"],
     ["visitor", "🛎️ Besucher-Protokoll am Empfang erstellen"],
     ["hr", "🧑‍💼 Sicherheitsrichtlinie mit HR erstellen"],
+    ["roles", "🧭 Rollenkonzept bei HR definieren"],
+    ["raci", "🧭 RACI-Matrix am Organigramm zuweisen"],
     ["it", "🖥️ ISO-27001-Check in der IT bestehen"],
+    ["access", "🔐 Zugriffsrichtlinie bei der IT erstellen"],
     ["supplier", "📦 Lieferantenbogen beim Einkauf erstellen"],
     ["soa", "🗂️ Statement of Applicability (Ablage 2. OG) finalisieren"],
     ["physical", "🧯 Physische Checks im Serverraum abschließen"],
@@ -977,6 +1201,41 @@ function renderQuestLog() {
   log.innerHTML = "<h3>📋 Questlog</h3>" + quests.map(
     ([f, text]) => `<li class="${state.flags[f] ? "done" : ""}">${text}</li>`
   ).join("");
+}
+
+/* ---------------- Inventar ---------------- */
+$("btn-inventory").addEventListener("click", () => { renderInventory(); show("screen-inventory"); });
+$("btn-inv-back").addEventListener("click", () => show("screen-game"));
+
+function renderInventory() {
+  const list = $("item-list");
+  list.innerHTML = "";
+  ALL_ITEMS.forEach((item) => {
+    const owned = state.flags[item.grants];
+    const deployed = state.deployed[item.id];
+    const card = document.createElement("div");
+    card.className = "item-card" + (deployed ? " deployed" : owned ? "" : " missing");
+    const status = deployed
+      ? `<p class="item-status done">✔ verbaut (Technik-Workshop)</p>`
+      : owned
+        ? `<p class="item-status ok">im Inventar – bereit zum Verbauen</p>`
+        : `<p class="item-status warn">🔒 noch nicht erworben</p>`;
+    card.innerHTML = `<div class="card-emoji">${item.emoji}</div><h3>${item.name}</h3><p>${item.desc}</p>${status}`;
+    list.appendChild(card);
+  });
+  const docsBox = $("inv-docs");
+  docsBox.innerHTML = "";
+  Object.entries(DOC_DEFS).forEach(([type, def]) => {
+    const owned = state.docs.find((d) => d.type === type);
+    if (!owned) return;
+    const card = document.createElement("div");
+    card.className = "doc-card";
+    card.innerHTML = `<div class="card-emoji">📄</div><h3>${def.name}</h3><p>Erstellt – Downloads im Dokumente-Menü.</p>`;
+    docsBox.appendChild(card);
+  });
+  if (!docsBox.children.length) {
+    docsBox.innerHTML = "<p class='hint'>Noch keine Dokumente erstellt.</p>";
+  }
 }
 
 /* ---------------- Dokumente ---------------- */

@@ -177,6 +177,69 @@ def _soa_doc(payload):
     return doc
 
 
+def _roles_doc(payload):
+    doc = _base_doc("Rollenkonzept – Rollen & Verantwortlichkeiten", payload)
+    doc.add_heading("Definierte Rollen", level=1)
+    table = doc.add_table(rows=1, cols=2)
+    table.style = "Light Grid Accent 1"
+    table.rows[0].cells[0].text = "Rolle"
+    table.rows[0].cells[1].text = "Verantwortung"
+    for role in payload.get("roles", []):
+        role = role if isinstance(role, dict) else {"name": str(role), "description": ""}
+        row = table.add_row().cells
+        row[0].text = role.get("name", "")
+        row[1].text = role.get("description", "")
+    doc.add_paragraph("")
+    doc.add_paragraph(
+        "Die Rollen bilden die Grundlage für die RACI-Matrix und die "
+        "rollenbasierte Zugriffssteuerung (ISO/IEC 27001 Annex A 5.2, A 5.3)."
+    )
+    return doc
+
+
+def _raci_doc(payload):
+    doc = _base_doc("RACI-Matrix – Verantwortlichkeiten", payload)
+    doc.add_heading("RACI-Matrix", level=1)
+    roles = payload.get("roles", ["ISM", "IT-Admin", "Geschäftsführung", "Fachbereichsleitung"])
+    table = doc.add_table(rows=1, cols=1 + len(roles))
+    table.style = "Light Grid Accent 1"
+    table.rows[0].cells[0].text = "Aufgabe"
+    for i, role in enumerate(roles):
+        table.rows[0].cells[i + 1].text = role
+    for task in payload.get("tasks", []):
+        task = task if isinstance(task, dict) else {"name": str(task), "raci": []}
+        row = table.add_row().cells
+        row[0].text = task.get("name", "")
+        for i, val in enumerate(task.get("raci", [])):
+            if i + 1 <= len(roles):
+                row[i + 1].text = str(val)
+    doc.add_paragraph("")
+    doc.add_paragraph(
+        "R = Responsible (durchführend), A = Accountable (verantwortlich, genau eine Rolle pro Aufgabe), "
+        "C = Consulted (beraten), I = Informed (informiert)."
+    )
+    return doc
+
+
+def _access_doc(payload):
+    doc = _base_doc("Zugriffsrichtlinie (rollenbasierter Zugang)", payload)
+    doc.add_heading("Grundsatz", level=1)
+    doc.add_paragraph(
+        "Zugriffe auf Systeme und Räume folgen dem Rollenkonzept und der RACI-Matrix: "
+        "Zugriff nur nach Rollenzugehörigkeit, Least Privilege und Need-to-know."
+    )
+    doc.add_heading("Regelwerke", level=1)
+    for rule in payload.get("rules", [
+        "Benutzerkonten werden rollenbasiert vergeben (kein privilegierter Standardzugriff).",
+        "Zugriffe werden bei Rollenwechsel innerhalb von 5 Arbeitstagen angepasst.",
+        "Gast-Netz (WLAN) ist vom Firmennetz segmentiert (VLAN/NAT).",
+    ]):
+        doc.add_paragraph(rule, style="List Bullet")
+    if payload.get("wlanNote"):
+        doc.add_paragraph(payload["wlanNote"])
+    return doc
+
+
 def _kpi_doc(payload):
     doc = _base_doc("KPI-Report Informationssicherheit", payload)
     doc.add_heading("Kennzahlen", level=1)
@@ -195,6 +258,11 @@ def _kpi_doc(payload):
         row[0].text = kpi.get("name", "")
         row[1].text = kpi.get("target", "")
         row[2].text = kpi.get("actual", "")
+    measures = payload.get("measures")
+    if measures:
+        doc.add_heading("Umgesetzte Maßnahmen (Action-Items)", level=1)
+        for m in measures:
+            doc.add_paragraph(m, style="List Bullet")
     return doc
 
 
@@ -205,6 +273,9 @@ GENERATORS = {
     "visitor": ("Besucher-Protokoll.docx", _visitor_doc),
     "bia": ("Business-Impact-Analyse.docx", _bia_doc),
     "soa": ("Statement-of-Applicability.docx", _soa_doc),
+    "roles": ("Rollenkonzept.docx", _roles_doc),
+    "raci": ("RACI-Matrix.docx", _raci_doc),
+    "access": ("Zugriffsrichtlinie.docx", _access_doc),
     "kpi": ("KPI-Report.docx", _kpi_doc),
 }
 

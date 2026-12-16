@@ -13,6 +13,7 @@
     <div class="hud-right">
       <span id="hud-xp">XP: 0</span>
       <span id="hud-map"></span>
+      <button class="btn-small" id="btn-inventory">🎒 Inventar</button>
       <button class="btn-small" id="btn-docs">📄 Dokumente</button>
       <button class="btn-small" id="btn-inbox">✉️ Postfach</button>
     </div>
@@ -63,6 +64,16 @@
       <div id="interact-hint" class="hidden">E – Interagieren</div>
     </div>
     <div id="quest-log"></div>
+  </section>
+
+  <section id="screen-inventory" class="screen hidden">
+    <button class="btn-small back" id="btn-inv-back">← zurück</button>
+    <h2>Inventar</h2>
+    <h3 class="inv-sub">🔧 Action-Items</h3>
+    <p class="hint">Erworben durch Quests. Im Technik-Workshop (2. OG) verbauen – manche brauchen Voraussetzungen (z. B. Zugriffsrichtlinie).</p>
+    <div id="item-list" class="card-list"></div>
+    <h3 class="inv-sub">📄 Dokumente</h3>
+    <div id="inv-docs" class="card-list"></div>
   </section>
 
   <section id="screen-docs" class="screen hidden">
