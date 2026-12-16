@@ -41,6 +41,15 @@
 5. Lieferanten spielen auf ihren eigenen Servern: Die Lieferantenbewertung
    ist ein **Spielbündnis mit signiertem Supplier-Score** statt Fragebögen.
 
+## 3b. Wie es aussehen wird (Key Art)
+
+![Key Art: ISM – THE GAME](assets/keyart.jpg)
+
+Visualisierung des Zielbilds: Firmen-Campus als begehbare Welt
+(„GILDE HQ: DEIN UNTERNEHMEN"), Klassen-Auswahl mit den fünf Rollen,
+Firmen-Statistiken (Security, Awareness, Logs, Training …) und Ingame-Sichten
+auf Serverraum, Arbeitsplatz und Audit-Konferenzraum.
+
 ## 4. Was davon schon existiert (Proof, nicht Folie)
 
 Kein „Wir planen ein Spiel" – der Prototyp ist spielbar und auf GitHub:

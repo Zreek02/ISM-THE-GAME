@@ -72,7 +72,11 @@ Differenzen, Zertifikatsstatus).
 - **Stufe 1 – Prototyp (heute, gebaut)**: Top-Down 2D („Pokemon-Stil") in
   minimalster Grafik. Alle Mechaniken (Rollen, Akzeptanzen, Audits, Log)
   funktionieren vollständig und bleiben von der Optik unberührt.
-- **Stufe 2 – Zielbild: GTA-V-artiges Third-Person-Office.** Das Bürogebäude
+- **Stufe 2 – Zielbild: GTA-V-artiges Third-Person-Office** (visueller
+  Nordstern: [`assets/keyart.jpg`](assets/keyart.jpg) – Campus mit
+  „GILDE HQ: DEIN UNTERNEHMEN", Klassen-Auswahl der fünf Rollen, Stat-Balken
+  pro Firma, Ingame-Insets für Serverraum/Arbeitsplatz/Audit-Konferenzraum).
+  Das Bürogebäude
   als begehbare 3D-Welt: detaillierte Flure und Wege, aufgeteilte Bereiche
   (Etagen/Abteilungen als klar getrennte Zonen), Third-Person-Kamera hinterm
   Charakter, Interieur (Büros, Serverraum, Empfang, Kantine). Die Firmenumgebung
