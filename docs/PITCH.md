@@ -41,12 +41,24 @@
 5. Lieferanten spielen auf ihren eigenen Servern: Die Lieferantenbewertung
    ist ein **Spielbündnis mit signiertem Supplier-Score** statt Fragebögen.
 
+## 3b. Wie es aussehen wird (Key Art)
+
+![Key Art: ISM – THE GAME](assets/keyart.jpg)
+
+Visualisierung des Zielbilds: Firmen-Campus als begehbare Welt
+(„GILDE HQ: DEIN UNTERNEHMEN"), Klassen-Auswahl mit den fünf Rollen,
+Firmen-Statistiken (Security, Awareness, Logs, Training …) und Ingame-Sichten
+auf Serverraum, Arbeitsplatz und Audit-Konferenzraum.
+
 ## 4. Was davon schon existiert (Proof, nicht Folie)
 
 Kein „Wir planen ein Spiel" – der Prototyp ist spielbar und auf GitHub:
 
 - ✅ Begehbare Welt (Phaser 3), Rollen mit Skills, komplette ISMS-Logik-Kette
   (Norm → Gap-Analyse → RACI → Auditplan → Zertifizierung)
+- 🎯 Zielbild der Darstellung: **GTA-V-artiges Third-Person-Office** – das
+  Gebäude als begehbare 3D-Welt mit Wegen und getrennten Bereichen
+  (Konzept inkl. Engine-Migrationspfad Three.js → Godot/Unity)
 - ✅ **18 echte Word-Dokumenttypen** (Richtlinie, SoA, RACI, BIA, KPI-Report …)
 - ✅ GF-Meeting mit Präsentation + **automatischem Meeting-Protokoll**
 - ✅ Multi-Rollen-Gameplay (ISM / GF / Mitarbeiter) mit Freigaben & Minigames

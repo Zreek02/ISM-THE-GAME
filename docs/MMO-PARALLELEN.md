@@ -104,6 +104,24 @@ Steam-Client (Launcher)          Firmenserver A            Firmenserver B
 - **Admin-Rollen**: Server-Admin (ISM), Game-Master (z. B. Trainer),
   Spieler (Rollen der Firma + Gäste/Lieferanten).
 
+## 4b. GTA-V-Parallel: Das Office als Third-Person-Open-World
+
+Neben WoW (Gruppenmechanik) und Minecraft (Server-Modell) ist **GTA V das
+dritte Vorbild – für die Darstellung**:
+
+| GTA-V-Mechanik | ISM-THE-GAME-Äquivalent | Effekt |
+|---|---|---|
+| Third-Person-Kamera hinterm Charakter | Kamera folgt dem ISM durchs Büro | Immersion: man „geht zur GF", statt auf ein Quadrat zu klicken |
+| Offene Stadt mit Distrikten | **Gebäude mit klar getrennten Bereichen**: Außenbereich/Parkplatz → Foyer → Etagen (Management/HR, IT/Einkauf) → Serverraum | Bereiche = Audit-Teilbereiche aus dem Map Manager – visuell identisch mit der Organisationsstruktur |
+| Wege & Flure als Navigation | Flure, Treppenhäuser, Aufzüge als echte Wege | „Den Weg zum Serverraum gehen" fühlt sich an wie ein Termin |
+| Interieur betreten (Läden, Büros) | Büros, Konferenzräume, Ablagen, Serverraum betreten und interagieren | Jeder Interaktionspunkt (GF, HR, SoA-Ablage, Workshop) ist ein echter Ort |
+| Missionsmarker auf der Minimap | Questlog-Marker zu offenen Terminen | Klare Orientierung im ISMS-Prozess |
+| Vehicle/Freizeit (Vergleich endet hier) | bewusst NICHT übernommen | Wir wollen Arbeits-Immersion, keine Ablenkung |
+
+**Design-Regel**: GTA V liefert die **Kamera, die Begehbarkeit und die
+Oberflächenqualität** – nicht die Inhalte. Zielgefühl: „Ich arbeite in einem
+echten Bürogebäude" statt „Ich klicke ein Diagramm an."
+
 ## 5. Was das für den technischen Plan bedeutet (Anpassung Roadmap)
 
 - Phase 6 (Betrieb) wird erweitert um: **Connector-Framework** (Confluence/

@@ -44,11 +44,18 @@
 - [ ] Incident-Engine: zeitgesteuerte Phishing-/BCM-Wellen an alle Accounts
 - [ ] Jährliche Gaming-Runde als Live-Termin (alle Rollen gleichzeitig)
 
-## Phase 5 – Grafik-Politur (parallel möglich)
+## Phase 5 – Grafik & Darstellung (parallel möglich)
 
-- [ ] Einzelsprites (32×32): Böden, Wände, Möbel, Türen, Server-Racks
-- [ ] Charakter-Walk-Animationen (Mara/Ben, 4 Richtungen)
+- [ ] **Web-3D-Pilot (GTA-V-artiges Third-Person-Office)**: eine Etage als
+      3D-Modell (Three.js/GLTF), Third-Person-Kamera, bestehende
+      Interaktionspunkte 1:1 andocken (Beweis: Logik engine-agnostisch)
+- [ ] Ausbau auf das ganze Gebäude: Flure/Wege, getrennte Bereiche
+      (Audit-Teilbereiche sichtbar), Interieur, Corporate-Design-Branding
+- [ ] Einzelsprites (32×32) für den 2D-Modus: Böden, Wände, Möbel, Türen,
+      Server-Racks; Charakter-Walk-Animationen (Mara/Ben, 4 Richtungen)
 - [ ] Kamera-/Licht-Politur, Sound (Schritte, Benachrichtigungen)
+- [ ] Engine-Entscheidung bei Skalierung: Three.js (Web) → Godot/Unity
+      (Steam-Native), siehe ARCHITEKTUR.md 9b
 
 ## Phase 6 – Betrieb, Verbreitung & Real-Life-Consequences
 
