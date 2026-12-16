@@ -25,7 +25,19 @@
 - [ ] Datenmodell-Skizze für M1–M5 (Account, Firma, Aufgabe, Dokument, Log)
       (Vorarbeit steht in ARCHITEKTUR.md Abschnitt 5)
 
-## Phase 2 – Risiko & Minigame-Logik (spielbar, ohne Server)
+## Phase 2 – Scope-Weltaufbau, Risiko & Minigame-Logik (spielbar, ohne Server)
+
+- [ ] **Scope-Assistent**: Branche → Abteilungs-Preset, Größe → Gebäude,
+      Abgrenzungen → sichtbare Zonen (Welt entsteht aus dem Scope, siehe
+      docs/WELTAUFBAU.md)
+- [ ] **Zonen-System**: Audit-Teilbereiche = Scope-Zonen statt fester Liste
+- [ ] **Organigramm generieren/importieren** (CSV) → Userliste & Rollengerüst;
+      Änderungs-Tracking („im Organigramm ändern?") + HR-Bestätigung;
+      externe Mitarbeitende als Gast-Accounts
+- [ ] Risikobewertung als Quest (Bedrohungen × Schaden → Schutzbedarf, vor der Gap-Analyse)
+- [ ] PDCA-Runde 2: Gap-Analyse aktualisiert sich nach Quest-Abschluss
+- [ ] Weitere Awareness-Minigames: Social-Engineering-Quiz, Tailgating, Passwort-Regeln
+- [ ] Schulungs-Gastkonto (Avatar-Grid): Kurse buchen, Minigames, KPI „Schulungsteilnahme" steigt live
 
 - [ ] Risikobewertung als Quest (Bedrohungen × Schaden → Schutzbedarf, vor der Gap-Analyse)
 - [ ] PDCA-Runde 2: Gap-Analyse aktualisiert sich nach Quest-Abschluss
