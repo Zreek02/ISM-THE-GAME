@@ -99,6 +99,7 @@ aufgabe      (id, firma_id, ziel_rolle, typ, referenz_typ, referenz_id,
               status [offen|akzeptiert|abgelehnt], antwort, ts_erstellt, ts_bearbeitet)
 audit_log    (id, firma_id, ts, actor, rolle, event, details, prev_hash, hash)
 incident     (id, firma_id, typ [phishing|bcm], wellen_nr, geplant_fuer, status)
+org_unit / org_entry / org_change   (siehe WELTAUFBAU.md, Abschnitt 7)
 ```
 
 Das Frontend-`state.mjs` wird zum **Projektion** dieses Server-Zustands:
