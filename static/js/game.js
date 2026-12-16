@@ -22,6 +22,7 @@ const CHARACTERS = [
   {
     id: "mara",
     emoji: "👩‍💼",
+    art: "assets/mara-sheet.png",
     name: "Mara Weber – ISM-Managerin",
     desc: "Externe Auditorin mit ISO-27001-Zertifizierung. Denkt in Prozessen, Richtlinien und Nachvollziehbarkeit.",
     skills: [
@@ -32,6 +33,7 @@ const CHARACTERS = [
   {
     id: "ben",
     emoji: "🧑‍💻",
+    art: "assets/ben-sheet.png",
     name: "Ben Novak – ISM-Manager",
     desc: "Gelernter IT-Security-Engineer. Kennt Switches, Racks und Firewalls aus dem Eff-Eff.",
     skills: [
@@ -182,7 +184,7 @@ function renderCharSelect() {
   CHARACTERS.forEach((c) => {
     const card = document.createElement("div");
     card.className = "char-card";
-    card.innerHTML = `<div class="card-emoji">${c.emoji}</div><h3>${c.name}</h3><p>${c.desc}</p>`
+    card.innerHTML = `<img class="char-img" src="${c.art}" alt="${c.name}"><h3>${c.emoji} ${c.name}</h3><p>${c.desc}</p>`
       + c.skills.map((s) => `<p><strong>✨ ${s.name}:</strong> ${s.desc}</p>`).join("");
     card.addEventListener("click", () => {
       state.char = c;
@@ -945,7 +947,12 @@ const CONTENT = {
           ], measures: ALL_ITEMS.filter((i) => state.deployed[i.id]).map((i) => `${i.emoji} ${i.name}`) });
           state.flags.kpi = true;
           addXp(100);
-          dialogue(content, "🏁 Geschäftsführung", "Stark! Das ISMS-Grundgerüst steht: Richtlinie, SoA, Lieferantenbogen, physische Checks, BIA und ein KPI-Report mit echten Zahlen. Sie sind befördert – Level 1 geschafft!");
+          dialogue(content, "🏁 Geschäftsführung", "Stark! Das ISMS-Grundgerüst steht: Richtlinie, SoA, RACI, Zugriffsrichtlinie, Lieferantenbogen, physische Checks, BIA und ein KPI-Report mit echten Zahlen. Hier Ihr Zertifikat – Level 1 geschafft!");
+          const reward = document.createElement("img");
+          reward.src = "assets/certificate.png";
+          reward.className = "reward-img";
+          reward.alt = "ISMS-Zertifikat";
+          content.appendChild(reward);
           done(content);
         },
       },
