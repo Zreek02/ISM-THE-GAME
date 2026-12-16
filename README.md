@@ -9,7 +9,9 @@ herunterladbaren Word-Dokumenten, unveränderlichem Hash-Log und Rollen-Gameplay
 [`docs/ROLLEN-RECHTE.md`](docs/ROLLEN-RECHTE.md) (Rechte-Matrix, Meldewesen,
 Connector-Onboarding mit Mock-Prinzip),
 [`docs/MMO-PARALLELEN.md`](docs/MMO-PARALLELEN.md) (WoW/Minecraft-Mapping,
-Real-Life-Consequences via Connectors, Steam & Federation) und
+Real-Life-Consequences via Connectors, Steam & Federation),
+[`docs/GESCHAEFTSMODELL.md`](docs/GESCHAEFTSMODELL.md) (Marktwert-Evaluation,
+Abo-Server-Cluster, Marktplatz & Item-Shop) und
 [`docs/ROADMAP.md`](docs/ROADMAP.md) (Phasenplan).
 
 ## Features (MVP)

@@ -61,3 +61,13 @@
       Supplier-Scores statt Fragebögen
 - [ ] **Profil-Export**: ISM-Level portabel zwischen Firmenservern
 - [ ] **Steam-Release**: Electron/Tauri-Wrapper, Steamworks-Account
+
+## Phase 7 – Kommerzialisierung (Konzept: GESCHAEFTSMODELL.md)
+
+- [ ] Pilot mit 3–5 Firmenservern (kostenlos) → Messgröße: Zahlungsbereitschaft
+- [ ] Abo-Tiers (Team/Business/Enterprise) mit Cluster-Skalierung
+- [ ] Corporate Design: Logos + Branding auf alle exportierten Dokumente
+- [ ] Marktplatz: Vorlagenpakete, Task-Pakete, Rezensionen/Feedback,
+      Ersteller-Provision
+- [ ] AI-Services: KI-Auditor, KI-Risikoanalyse (Credits/Bundle)
+- [ ] Partnerprogramm: Beratungen/MSPs als White-Label-Reseller
