@@ -162,6 +162,33 @@ fürs Konzept (und im Spiel als Easter Egg verwertbar):
   Client B ankommen (SocketIO-Test-Client).
 - **Demo-Modus bleibt testbar**: Frontend ohne Backend zeigt Demo-Hinweise (bestehend).
 
+## 9b. Rendering-Strategie: vom 2D-Prototyp zur GTA-V-artigen Office-Welt
+
+Das Zielbild (KONZEPT Abschnitt 6 / MMO-PARALLELEN Abschnitt 4b) ist ein
+**Third-Person-3D-Office**. Architektonisch gilt: **Rendering ist austauschbare
+Darstellungsschicht** – Spiellogik (Events, Rollen, Dokumente, Log, Quests)
+liegt in den Modulen `src/core`, `src/data`, `src/ui` und ist engine-agnostisch.
+
+| Option | Stack | Stärken | Kosten/Risiken | Empfehlung |
+|---|---|---|---|---|
+| **A: Three.js im Browser** | Three.js/Babylon.js + bestehender Web-Stack | bleibt Browser-Game (Demo, Firmen ohne Installation), geringster Bruch zum Prototyp, Assets aus GLTF | kein AAA-Look ohne erhebliche Asset-Arbeit; Performance bei großem Interieur planbar, aber begrenzt | **Empfehlung für die nächsten Phasen**: Web-3D, inkrementell (Gebäudeinnenräume zuerst) |
+| **B: Godot 4** | Godot + GDScript, Web-Export + nativer Steam-Build | Open Source, sehr gute 3D-Tools, kein Lizenzkosten, Web-Export möglich | Übernahme der Spiellogik in neue Runtime; Web-Export schlechter als Option A | Alternative, wenn 3D-Editor-Pipeline wichtiger wird |
+| **C: Unity/Unreal** | Unity (Steam stark) / Unreal (AAA-Look) | beste Grafikpipeline, Asset-Store-Ökonomie | Lizenzkosten, Vendor-Lock-in, Bruch mit dem Browser-First-Ansatz | Erst wenn Steam-Scale + Grafikanspruch es rechtfertigen |
+
+**Migrationspfad der Darstellung** (parallel zur Roadmap):
+1. Prototyp 2D bleibt Referenz & Logik-Träger (jetzt).
+2. **Web-3D-Pilot (Option A)**: eine Etage als 3D-Modell (GLTF), Third-Person-
+   Kamera, Kollision, die bestehenden Interaktionspunkte 1:1 andocken
+   (dieselben `CONTENT`-Aktionen!). Beweis: „Logik läuft unangetastet unter 3D."
+3. Ausbau auf ganzes Gebäude, Interieur-Asset-Pipeline, Corporate-Design-
+   Branding auch auf 3D-Welt (Logos, Farben im Office).
+4. Steam-/Native-Build erst danach (Option A→B/C je nach Skalierung).
+
+**Daten-Brücke**: Die Kartendaten (`src/data/maps.mjs`, Zeichen-Grids) werden
+im 3D-Pilot durch ein Gebäudemodell + Zonen-Definitionen (Bereichs-Grenzen =
+Audit-Teilbereiche) ersetzt – die Welt-Tests (Türen, Spawns, Begehbarkeit)
+bleiben in adaptierter Form bestehen.
+
 ## 10. Migrationspfad (vom Prototyp zum Live-Spiel)
 
 | Phase | Inhalt | Aufwand |

@@ -65,8 +65,20 @@ Achievements, desto besser der „Security-Score" der Firma – sichtbar als
 KPI-Dashboard (Ziel: Schulungsteilnahme, gemeldete Vorfälle, geschlossene
 Differenzen, Zertifikatsstatus).
 
-## 6. Abgrenzung / Nicht-Ziele (dieser Phase)
+## 6. Grafik-Zielbild & Abgrenzung
 
-- Keine 3D-Grafik; Top-Down 2D („Pokemon-Stil") ist bewusst gesetzt.
-- Kein Echzeit-Kampf; das „Gameplay" ist Management, Akzeptanz, Timing.
-- Grafik-Assets (Einzelsprites) folgen nach der Logik-Phase.
+**Präsentations-Philosophie: Mechanik zuerst, Optik wächst nach.**
+
+- **Stufe 1 – Prototyp (heute, gebaut)**: Top-Down 2D („Pokemon-Stil") in
+  minimalster Grafik. Alle Mechaniken (Rollen, Akzeptanzen, Audits, Log)
+  funktionieren vollständig und bleiben von der Optik unberührt.
+- **Stufe 2 – Zielbild: GTA-V-artiges Third-Person-Office.** Das Bürogebäude
+  als begehbare 3D-Welt: detaillierte Flure und Wege, aufgeteilte Bereiche
+  (Etagen/Abteilungen als klar getrennte Zonen), Third-Person-Kamera hinterm
+  Charakter, Interieur (Büros, Serverraum, Empfang, Kantine). Die Firmenumgebung
+  wirkt wie ein Open-World-Gebäude – aber statt Verbrechen zu bekämpfen,
+  *managt* man Sicherheit.
+- Kein Echtzeit-Kampf; das „Gameplay" bleibt Management, Akzeptanz, Timing.
+- Die 3D-Optik ist eine reine Darstellungsschicht: Alle Quest-/Rollendaten,
+  Events, Dokumente und das Log sind unabhängig von der Engine (siehe
+  ARCHITEKTUR.md, Rendering-Strategie).
