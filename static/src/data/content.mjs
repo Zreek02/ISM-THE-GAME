@@ -1,7 +1,7 @@
 /* ISM – THE GAME: Quest-Inhalte & Dialoge */
 import {
   state, SIZES, INDUSTRIES, SOA_CONTROLS, ALL_ITEMS, DOC_DEFS,
-  registerDoc, updateDoc, addXp, xpFor, save,
+  registerDoc, updateDoc, addXp, xpFor, save, appendLog, checkAchievements,
 } from "../core/state.mjs";
 import {
   dialogue, choices, done, gated, toast, overlayContent, closeOverlay,
@@ -110,55 +110,67 @@ export const CONTENT = {
     ]);
   },
 
-  /* --- Management --- */
+  /* --- Management: Kickoff-Meeting mit Präsentation --- */
   management(content) {
     if (state.flags.management) {
-      dialogue(content, "👔 Geschäftsführung", "Die Freigabe ist erteilt. Vergessen Sie nicht: Scope und SoA sind das Fundament des ISMS.");
+      dialogue(content, "👔 Geschäftsführung", "Die Freigabe ist erteilt (siehe Meeting-Protokoll). Vergessen Sie nicht: Scope und SoA sind das Fundament des ISMS.");
       return;
     }
-    dialogue(content, "👔 Geschäftsführung", `Was kann ich für Sie tun? Bei ${state.company.name} fragt die Versicherung nach unserem Sicherheitsniveau – und nach dem Scope.`);
-    const opts = [
-      {
-        label: "🗂️ 'Wir brauchen ein ISMS nach ISO 27001 – das senkt unser Risiko und unsere Versicherungsprämie.'",
-        action: () => {
-          dialogue(content, "👔 Geschäftsführung", "Risiko und Prämie klingt gut. Freigabe erteilt – und definieren Sie den Scope sauber. Fangen Sie beim Empfang und HR an!");
-          addXp(50);
-          state.flags.management = true;
-          toast("🎒 Action-Item erhalten: Awareness-Training-Kit");
-          done(content);
-        },
-      },
-      {
-        label: `📍 'Unser Scope: ${SIZES[state.company.size].scope}. ${INDUSTRIES[state.company.industry].extra}.'`,
-        action: () => {
-          dialogue(content, "👔 Geschäftsführung", `Guter Scope! ${SIZES[state.company.size].label} – damit kenne ich unsere Erwartungen. Freigabe erteilt.`);
-          addXp(60);
-          state.flags.management = true;
-          toast("🎒 Action-Item erhalten: Awareness-Training-Kit");
-          done(content);
-        },
-      },
-      {
-        label: "⚠️ 'Hacker! Wir werden sonst jederzeit attackiert!'",
-        action: () => {
-          dialogue(content, "👔 Geschäftsführung", "Panik hilft nicht. Kommen Sie wieder mit Zahlen, Risiken und einem Scope.");
-          addXp(10);
-        },
-      },
+    dialogue(content, "👔 Geschäftsführung", `Guten Tag! Setzen Sie sich. ${state.company.name} erwartet heute eine Präsentation: Wie bauen Sie unser integriertes Managementsystem auf? Gehen Sie die Punkte durch – das Protokoll schreibt sich automatisch mit.`);
+    const slides = [
+      "Punkt 1 – Ziel: integriertes Management nach ISO 27001 – Risiken senken, Nachweisbarkeit erhöhen, Versicherungsprämie optimieren.",
+      "Punkt 2 – Zuerst Richtlinien & Managementbewusstsein: ohne Freigabe und Kommunikationsregel kein ISMS. Richtlinien werden mit HR erstellt und von Ihnen (GF-Rolle) freigegeben.",
+      `Punkt 3 – Scope & ISMS-Bereiche: ${SIZES[state.company.size].scope}. ${INDUSTRIES[state.company.industry].extra}.`,
+      "Punkt 4 – Vorgehen: Norm-Kataloge besorgen → Gap-Analyse (Ist/Soll) → Maßnahmen & Rollen (RACI) → Auditplan → interne Prüfung → Zertifizierung.",
+      "Punkt 5 – Rollen & Verantwortung: Jede Rolle (GF, IT, HR) muss ihre Aufgaben in der RACI-Matrix akzeptieren – Mehrspieler-Accounts bestätigen im Spiel.",
     ];
-    if (state.char.id === "mara") {
-      opts.push({
-        label: "🤝 'Ich verstehe Ihre Sorgen – lassen Sie uns gemeinsam die Risiken priorisieren. Sie entscheiden.' (Empathie)",
-        action: () => {
-          dialogue(content, "👔 Geschäftsführung", "So wünsche ich mir das. Freigabe erteilt – los geht's beim Empfang und bei HR!");
-          addXp(60);
-          state.flags.management = true;
-          toast("🎒 Action-Item erhalten: Awareness-Training-Kit");
-          done(content);
-        },
-      });
-    }
-    choices(content, opts);
+    let slideIdx = 0;
+    const slideBox = document.createElement("div");
+    slideBox.className = "dialogue";
+    const renderSlide = () => {
+      slideBox.innerHTML = `<div class="speaker">📊 Deine Präsentation (${slideIdx + 1}/${slides.length})</div><div class="text">${slides[slideIdx]}</div><div class="text" style="color:#8b949e;margin-top:8px">📝 Protokoll wird automatisch mitgeschrieben …</div>`;
+    };
+    renderSlide();
+    content.appendChild(slideBox);
+    const nextBtn = {
+      label: "▶️ Nächsten Präsentationspunkt vortragen",
+      action: () => {
+        if (slideIdx < slides.length - 1) {
+          slideIdx++;
+          renderSlide();
+          rerender();
+        }
+      },
+    };
+    const finishBtn = {
+      label: "🏁 Präsentation abschließen & Freigabe erbitten",
+      action: () => {
+        dialogue(content, "👔 Geschäftsführung", "Überzeugend – strukturiert, mit klarem Scope und Rollen. Freigabe und Budget sind erteilt. Das Protokoll liegt in Ihren Dokumenten. Erste Schritte: Empfang (Besucherprotokoll) und Normen-Bibliothek (Kataloge für die Gap-Analyse).");
+        registerDoc("protocol", {
+          attendees: ["Geschäftsführung", state.char.name],
+          slides,
+          decisions: [
+            "Freigabe und Budget für den ISMS-Aufbau erteilt.",
+            "Vorgehen bestätigt: Normen → Gap-Analyse → Maßnahmen → Auditplan → Zertifizierung.",
+            `Scope: ${SIZES[state.company.size].scope} (${INDUSTRIES[state.company.industry].label}).`,
+          ],
+        });
+        appendLog("Geschäftsführungs-Meeting", "Präsentation gehalten, Protokoll erstellt, Freigabe & Budget erteilt");
+        addXp(60);
+        state.flags.management = true;
+        toast("🎒 Action-Item erhalten: Awareness-Training-Kit");
+        checkAchievements();
+        done(content, "Tutorial abgeschlossen. Folge dem Questlog – Empfang und Normen-Bibliothek warten.");
+      },
+    };
+    let choicesBox = null;
+    const rerender = () => {
+      if (choicesBox) choicesBox.remove();
+      choicesBox = document.createElement("div");
+      choices(content, [nextBtn, finishBtn]);
+      choicesBox = content.lastElementChild;
+    };
+    rerender();
   },
 
   /* --- HR: Richtlinie, Rollen, Privacy --- */

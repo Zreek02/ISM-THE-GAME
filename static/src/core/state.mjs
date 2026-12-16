@@ -1,5 +1,5 @@
 /* ISM – THE GAME: Spielzustand, Definitionen, Save/Load */
-export const SAVE_KEY = "ism_save_v5";
+export const SAVE_KEY = "ism_save_v6";
 export const TILE_SIZE = 32;
 
 export const DEFAULT_FLAGS = {
@@ -7,7 +7,7 @@ export const DEFAULT_FLAGS = {
   hr: false, roles: false, raci: false,
   access: false, it: false, supplier: false, soa: false, physical: false,
   bia: false, kpi: false, qm: false, bcm: false, privacy: false,
-  audit: false, cert2: false,
+  audit: false, cert2: false, review: false,
 };
 
 export const CHARACTERS = [
@@ -107,10 +107,32 @@ export const bus = {
   emit(event, data) { (this.listeners[event] || []).forEach((fn) => fn(data)); },
 };
 
+export const ACHIEVEMENTS = [
+  { id: "kickoff", name: "🚀 Kickoff", desc: "Freigabe beim Management erteilt", check: (st) => st.flags.management },
+  { id: "normen", name: "📚 Normen-Kenner", desc: "Norm-Kataloge besorgt", check: (st) => st.flags.norms },
+  { id: "gap", name: "📊 Lücken-Finder", desc: "Gap-Analyse erstellt", check: (st) => st.flags.gap },
+  { id: "struktur", name: "🧭 Strukturkopf", desc: "Rollenkonzept + RACI-Matrix stehen", check: (st) => st.flags.roles && st.flags.raci },
+  { id: "checklisten", name: "✅ Checklisten-Meister", desc: "6 Checklisten-Quests abgeschlossen (HR, SoA, Lieferanten, Serverraum, Besucher, BIA)", check: (st) => ["hr", "soa", "supplier", "physical", "visitor", "bia"].every((f) => st.flags[f]) },
+  { id: "dokumente", name: "📄 Dokumenten-Maschine", desc: "10 Dokumente erstellt", check: (st) => st.docs.length >= 10 },
+  { id: "massnahmen", name: "🛠️ Maßnahmen-Vollstrecker", desc: "Alle Action-Items verbaut", check: (st) => ALL_ITEMS.every((i) => st.deployed[i.id]) },
+  { id: "awareness", name: "🎣 Phishing-Detektor", desc: "Phishing-Simulation als Mitarbeiter bestanden", check: (st) => st.minigames.phishing >= 2 },
+  { id: "freigabe", name: "🤝 Doppelt geprüft", desc: "Richtlinie von der Geschäftsführungs-Rolle freigegeben", check: (st) => st.approvals.policy },
+  { id: "raci-ok", name: "🧾 Rolle akzeptiert", desc: "RACI-Rollen von der Geschäftsführung akzeptiert", check: (st) => st.approvals.raci },
+  { id: "audit", name: "🔍 Auditor/in", desc: "Internes Audit abgeschlossen, alle Differenzen geschlossen", check: (st) => st.flags.audit },
+  { id: "review", name: "📅 Jahresrunde", desc: "Jährliche Dokumentenüberprüfung durchgeführt", check: (st) => st.flags.review },
+  { id: "integrator", name: "🏗️ Norm-Integrator", desc: "Alle 4 Normen integriert (ISM + QM + BCM + Privacy)", check: (st) => st.flags.qm && st.flags.bcm && st.flags.privacy },
+  { id: "zertifiziert", name: "🏆 Zertifiziert", desc: "Externe Zertifizierung bestanden (Level 2)", check: (st) => st.flags.cert2 },
+];
+
 export const state = {
   char: null,
   company: null,
   xp: 0,
+  role: "ism",
+  achievements: [],
+  approvals: { policy: false, raci: false },
+  minigames: { phishing: 0 },
+  localLog: [],
   flags: { ...DEFAULT_FLAGS, dumpster: false },
   norms: { ism: true, qm: false, bcm: false, privacy: false },
   deployed: {},
@@ -150,6 +172,42 @@ export function xpFor(tag, base) {
   bus.emit("xp-bonus", { amount, base, skill: state.char && state.char.skills[0].name, active: mult > 1 });
   addXp(amount);
   return amount;
+}
+
+/* Unveränderbares Spiel-Log (hash-geketted im Backend, lokal im Demo-Modus) */
+export async function appendLog(event, details) {
+  const entry = {
+    actor: state.char ? state.char.name : "System",
+    role: state.role || "ism",
+    event,
+    details: details || "",
+  };
+  try {
+    const resp = await fetch("/api/log/append", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(entry),
+    });
+    if (!resp.ok) throw new Error();
+    const saved = await resp.json();
+    state.localLog.push({ ...entry, ts: saved.ts, hash: saved.hash, id: saved.id });
+  } catch (e) {
+    state.localLog.push({ ...entry, ts: new Date().toISOString(), hash: "demo-ungekettet", id: state.localLog.length + 1 });
+  }
+  bus.emit("log", entry);
+}
+
+export function checkAchievements() {
+  ACHIEVEMENTS.forEach((a) => {
+    if (!state.achievements.includes(a.id) && a.check(state)) {
+      state.achievements.push(a.id);
+      state.xp += 20;
+      bus.emit("achievement", a);
+      appendLog("Achievement freigeschaltet", `${a.name}: ${a.desc}`);
+    }
+  });
+  bus.emit("xp", state.xp);
+  save();
 }
 
 export function registerDoc(type, payload) {

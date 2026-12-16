@@ -13,6 +13,9 @@
     <div class="hud-right">
       <span id="hud-xp">XP: 0</span>
       <span id="hud-map"></span>
+      <button class="btn-small" id="btn-role">🎭 Rolle</button>
+      <button class="btn-small" id="btn-achievements">🏆</button>
+      <button class="btn-small" id="btn-logbook">📜 Log</button>
       <button class="btn-small" id="btn-inventory">🎒 Inventar</button>
       <button class="btn-small" id="btn-audit">🗺️ Auditplan</button>
       <button class="btn-small" id="btn-docs">📄 Dokumente</button>
@@ -24,15 +27,25 @@
   <section id="screen-title" class="screen">
     <img class="hero-banner" src="assets/certificate.png" alt="ISM-Zertifikat-Banner">
     <h1>ISM<span> – THE GAME</span></h1>
-    <p class="tagline">Baue ein Informationssicherheits-Managementsystem auf – vom Parkplatz bis zum Serverraum.</p>
-    <button class="btn" id="btn-continue" style="display:none">▶️ Weiterspielen</button>
-    <button class="btn" id="btn-start">Neues Spiel starten</button>
+    <p class="tagline">Rollenbasiertes ISMS-RPG mit echten Dokumenten und unveränderlichem Log.</p>
+    <div class="menu-list">
+      <button class="btn" id="btn-continue" style="display:none">📂 Load Game (Spielstand)</button>
+      <button class="btn" id="btn-start">▶️ New Game</button>
+      <button class="btn" id="btn-menu-docs">📄 Document Download</button>
+      <button class="btn" id="btn-exit">🚪 Exit</button>
+    </div>
     <p class="hint keys-hint">Steuerung im Spiel: <strong>WASD / Pfeiltasten</strong> laufen, <strong>E</strong> interagieren, <strong>Esc</strong> Dialog schließen</p>
   </section>
 
   <section id="screen-char" class="screen hidden">
     <h2>Wähle deinen Charakter</h2>
     <div id="char-list" class="card-list"></div>
+  </section>
+
+  <section id="screen-intro" class="screen hidden">
+    <h2 id="intro-title">Einsatzbriefing</h2>
+    <div id="intro-content" class="dialogue"></div>
+    <button class="btn" id="btn-intro-continue">▶️ Zum ersten Termin: Geschäftsführung</button>
   </section>
 
   <section id="screen-scope" class="screen hidden">
@@ -82,6 +95,26 @@
     <div id="item-list" class="card-list"></div>
     <h3 class="inv-sub">📄 Dokumente</h3>
     <div id="inv-docs" class="card-list"></div>
+  </section>
+
+  <section id="screen-role" class="screen hidden">
+    <button class="btn-small back" id="btn-role-back">← zurück</button>
+    <h2>Rollenwechsel (Multi-Account)</h2>
+    <p class="hint">Jede Rolle hat eigene Aufgaben – Aktionen landen im unveränderlichen Log. Real-Life-Consequences: was eine Rolle freigibt, gilt für alle.</p>
+    <div id="role-content"></div>
+  </section>
+
+  <section id="screen-achievements" class="screen hidden">
+    <button class="btn-small back" id="btn-achievements-back">← zurück</button>
+    <h2>Achievements (Dokumentenmanagement)</h2>
+    <div id="achievements-content" class="card-list"></div>
+  </section>
+
+  <section id="screen-logbook" class="screen hidden">
+    <button class="btn-small back" id="btn-logbook-back">← zurück</button>
+    <h2>Unveränderliches Spiel-Log</h2>
+    <p class="hint">Hash-geketted (sha256): jede Zeile hängt am Vorgänger – Manipulation wird sichtbar. <span id="log-chain-status"></span></p>
+    <div id="logbook-content"></div>
   </section>
 
   <section id="screen-audit" class="screen hidden">

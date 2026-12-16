@@ -3,6 +3,7 @@ import { WorldScene } from "./scene/world-scene.mjs";
 import {
   state, CHARACTERS, DEFAULT_FLAGS, bus, save, loadSave,
 } from "./core/state.mjs";
+
 import { findSpawn, TILE_SIZE } from "./data/maps.mjs";
 import {
   $, show, toast, overlayContent, registerOverlayHandler, renderQuestLog,
@@ -79,9 +80,21 @@ $("btn-scope-confirm").addEventListener("click", () => {
   state.docs = [];
   state.localReplies = [];
   const normCount = 1 + (state.norms.qm ? 1 : 0) + (state.norms.bcm ? 1 : 0) + (state.norms.privacy ? 1 : 0);
-  toast(`Willkommen bei ${name}! Branche: ${industry}, Größe: ${size} – Integriertes Management mit ${normCount} Norm${normCount > 1 ? "en" : ""}.`);
+  /* Einführungs-Briefing (Ladebildschirm-Ersatz) */
+  $("intro-content").innerHTML = `
+    <div class="speaker">📡 Einsatzbriefing – Tag 1</div>
+    <div class="text">Du bist jetzt <strong>ISM-Manager/in</strong> bei <strong>${name}</strong>.<br><br>
+    Deine Aufgabe: das integrierte Managementsystem aufbauen – <strong>${normCount} Norm${normCount > 1 ? "en" : ""}</strong> integriert (ISO/IEC 27001${state.norms.qm ? " + ISO 9001" : ""}${state.norms.bcm ? " + ISO 22301" : ""}${state.norms.privacy ? " + ISO 27701" : ""}).<br><br>
+    Dein Toolset ist noch leer – dein Beutel sammelt Richtlinien, Stifte für Audits und Action-Items.<br>
+    <strong>Dein erster Termin: Geschäftsführung (1. OG).</strong> Halte die Präsentation – das Protokoll schreibt sich automatisch mit.<br><br>
+    <em>Jede Handlung landet im unveränderlichen Log (📜 im HUD).</em></div>`;
+  show("screen-intro");
+});
+
+$("btn-intro-continue").addEventListener("click", () => {
   const spawn = findSpawn("outside");
   startGame("outside", spawn.x, spawn.y);
+  toast("👉 Erster Termin: Geschäftsführung im 1. OG – die Tür ins Gebäude ist geradeaus.");
 });
 
 /* ---------------- Spielstart ---------------- */
