@@ -1,7 +1,7 @@
 /* ISM – THE GAME: Bootstrap (Phaser + UI-Verdrahtung) */
 import { WorldScene } from "./scene/world-scene.mjs";
 import {
-  state, CHARACTERS, DEFAULT_FLAGS, bus, save, loadSave,
+  state, CHARACTERS, DEFAULT_FLAGS, bus, save, loadSave, registerDoc,
 } from "./core/state.mjs";
 
 import { findSpawn, TILE_SIZE } from "./data/maps.mjs";
@@ -114,6 +114,7 @@ function startGame(mapId, px, py) {
   show("screen-game");
   bootPhaser();
   checkBackend();
+  registerDoc("concept", {});
   save();
 }
 

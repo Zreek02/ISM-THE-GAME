@@ -349,6 +349,44 @@ def _gap_doc(payload):
     return doc
 
 
+def _concept_doc(payload):
+    doc = _base_doc("Spielkonzept: Multi-Account-ISM-RPG (Konzeption)", payload)
+    doc.add_heading("Vision", level=1)
+    doc.add_paragraph(
+        "Ein rollenbasiertes Browser-RPG über ein integriertes Managementsystem: "
+        "Mehrere Spieler-Accounts führen eine Firma – jede Rolle hat eigene Aufgaben, "
+        "Akzeptanzen und Sichten. Real-Life-Consequences: Was eine Rolle freigibt, "
+        "gilt für alle und ist im unveränderlichen Hash-Log nachweisbar."
+    )
+    doc.add_heading("Rollen", level=1)
+    for role in payload.get("roles", [
+        "ISM-Manager/in: ISMS aufbauen, Audits planen, Dokumente erstellen",
+        "Geschäftsführung: Freigaben, RACI-Akzeptanz, Jahres-Review, Budget",
+        "IT: Kennzahlen & Maßnahmen (auf Mail-Anfrage im Spiel)",
+        "HR: Richtlinien, Rollen, Schulungen, Datenschutz",
+        "Mitarbeitende: Awareness-Minigames (Phishing, Social Engineering)",
+    ]):
+        doc.add_paragraph(role, style="List Bullet")
+    doc.add_heading("Live-Mechaniken", level=1)
+    for mechanic in payload.get("mechanics", [
+        "Akzeptanz-Inbox: RACI-Zuweisungen und Freigaben müssen von der Zielrolle bestätigt werden – Dokument aktualisiert sich automatisch.",
+        "Incident-Wellen: Phishing-/BCM-Übungen treffen live alle Mitarbeitenden-Accounts.",
+        "Jährliche Gaming-Runde: gemeinsame Dokumentenprüfung mit Review-Ergebnis.",
+        "Unveränderliches Log: sha256-geketet, serverseitig, manipulationssicher.",
+        "Achievements: Dokumentenmanagement-Engine – Fortschritt = Security-Score.",
+    ]):
+        doc.add_paragraph(mechanic, style="List Bullet")
+    doc.add_heading("Technik (Zielbild)", level=1)
+    doc.add_paragraph(
+        "Browser-Client (Phaser 3, statisch via CDN/Pages) + autoritativer Spieleserver "
+        "(Python/Flask) mit Accounts, Firmen-Räumen, WebSocket-Broadcast (Flask-SocketIO) "
+        "und Datenbank (PostgreSQL). Jede Spielhandlung ist ein Event; das bestehende "
+        "Hash-Log wird zum Event-Sourcing-Fundament ausgebaut. Details: docs/ARCHITEKTUR.md, "
+        "Phasenplan: docs/ROADMAP.md."
+    )
+    return doc
+
+
 def _protocol_doc(payload):
     doc = _base_doc("Meeting-Protokoll: Geschäftsführungs-Meeting (ISMS-Kickoff)", payload)
     doc.add_heading("Teilnehmende", level=1)
@@ -431,6 +469,7 @@ GENERATORS = {
     "privacy": ("Datenschutz-Verarbeitungsuebersicht.docx", _privacy_doc),
     "gap": ("Gap-Analyse.docx", _gap_doc),
     "protocol": ("Meeting-Protokoll.docx", _protocol_doc),
+    "concept": ("Spielkonzept-Multi-Account.docx", _concept_doc),
     "review": ("Jahresueberpruefung.docx", _review_doc),
     "audit": ("Auditbericht.docx", _audit_doc),
     "kpi": ("KPI-Report.docx", _kpi_doc),

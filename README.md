@@ -1,8 +1,12 @@
 # ISM – THE GAME
 
-Ein RPG, in dem du als Integrated Security Manager (ISM) ein Informationssicherheits-Managementsystem (ISMS)
-in einem Unternehmen aufbaust – von der Freigabe beim Management über Richtlinien mit HR, der Technik-Abteilung,
-Lieferanten-Checklisten und Business Impact Analysen bis zu echten, herunterladbaren Word-Dokumenten.
+Ein rollenbasiertes Browser-RPG über ein integriertes Managementsystem: Als
+ISM-Manager/in baust du das ISMS eines Unternehmens auf – mit echten,
+herunterladbaren Word-Dokumenten, unveränderlichem Hash-Log und Rollen-Gameplay.
+
+**Konzeption des Multi-Account-/Live-Spiels:** siehe [`docs/KONZEPT.md`](docs/KONZEPT.md)
+(Game Design), [`docs/ARCHITEKTUR.md`](docs/ARCHITEKTUR.md) (Technik) und
+[`docs/ROADMAP.md`](docs/ROADMAP.md) (Phasenplan).
 
 ## Features (MVP)
 
