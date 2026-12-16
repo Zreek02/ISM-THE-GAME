@@ -65,7 +65,6 @@
 
   <section id="screen-game" class="screen hidden">
     <div id="game-wrap">
-      <canvas id="game-canvas"></canvas>
       <div id="overlay" class="hidden">
         <div class="overlay-head"><strong id="overlay-title"></strong> <button class="btn-small" id="btn-overlay-close">✖ Esc</button></div>
         <div id="overlay-content"></div>
@@ -108,7 +107,7 @@
 
   <div id="toast" class="hidden"></div>
 </div>
-<script src="js/world.js"></script>
-<script src="js/game.js"></script>
+<script src="vendor/phaser.min.js"></script>
+<script type="module" src="src/main.mjs"></script>
 </body>
 </html>

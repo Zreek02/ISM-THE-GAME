@@ -1,273 +1,13 @@
-/* ISM – THE GAME – Hauptlogik */
-const SAVE_KEY = "ism_save_v4";
-const TILE_SIZE = 32;
-
-const DEFAULT_FLAGS = { management: false, visitor: false, hr: false, roles: false, raci: false, access: false, it: false, supplier: false, soa: false, physical: false, bia: false, kpi: false, qm: false, bcm: false, privacy: false, audit: false, cert2: false };
-
-const state = {
-  char: null,
-  company: null,
-  xp: 0,
-  flags: { ...DEFAULT_FLAGS, dumpster: false },
-  norms: { ism: true, qm: false, bcm: false, privacy: false },
-  deployed: {}, // action-item id -> true
-  storage: {}, // mapId -> [{type, note}]
-  findings: [], // Audit-Differenzen
-  auditAreas: [], // geprüfte Bereiche
-  docs: [], // [{type, payload}]
-  localReplies: [], // Demo-Modus: simulierte Mail-Antworten
-  kpiData: null,
-  map: "outside",
-  px: 0,
-  py: 0,
-};
-
-const CHARACTERS = [
-  {
-    id: "mara",
-    emoji: "👩‍💼",
-    art: "assets/mara-sheet.png",
-    name: "Mara Weber – ISM-Managerin",
-    desc: "Externe Auditorin mit ISO-27001-Zertifizierung. Denkt in Prozessen, Richtlinien und Nachvollziehbarkeit.",
-    skills: [
-      { name: "Struktur & Dokumentation", desc: "Checklisten, SoA, RACI und Rollenkonzept geben +50 % XP" },
-      { name: "Empathie", desc: "Zusätzliche Überzeugungs-Option beim Management" },
-    ],
-  },
-  {
-    id: "ben",
-    emoji: "🧑‍💻",
-    art: "assets/ben-sheet.png",
-    name: "Ben Novak – ISM-Manager",
-    desc: "Gelernter IT-Security-Engineer. Kennt Switches, Racks und Firewalls aus dem Eff-Eff.",
-    skills: [
-      { name: "Technik-Affinität", desc: "Werkstatt-Maßnahmen und Serverraum-Checks geben +50 % XP" },
-      { name: "Analytisch", desc: "Im IT-Quiz wird ein Fehler pro Durchlauf verziehen" },
-    ],
-  },
-];
-
-const SIZES = {
-  klein: { label: "Klein (< 50 MA)", kpiTargetSchulung: "80 %", scope: "ein Standort, alle Kernprozesse" },
-  mittel: { label: "Mittel (50–250 MA)", kpiTargetSchulung: "90 %", scope: "Hauptsitz und Außendienst" },
-  gross: { label: "Groß (> 250 MA)", kpiTargetSchulung: "95 %", scope: "alle Standorte inkl. Tochtergesellschaften" },
-};
-
-const INDUSTRIES = {
-  fertigung: { label: "Fertigung / Produktion", extra: "Produktionsanlagen (OT) im Scope – Anlagensicherheit" },
-  software: { label: "Software / IT-Dienstleistung", extra: "Entwicklung und Cloud-Betrieb im Scope – SDLC & Cloud-Controls" },
-  gesundheit: { label: "Gesundheitswesen", extra: "Patientendaten im Scope – besondere Datenabtrennung" },
-};
-
-/* Annex-A-Kontrollen für die SoA; required: company => boolean */
-const SOA_CONTROLS = [
-  { key: "a51", name: "A.5.1 – Richtlinien für Informationssicherheit", required: () => true, always: true },
-  { key: "a59", name: "A.5.9 – Schutz von Vermögenswerten", required: () => true, always: true },
-  { key: "a63", name: "A.6.3 – Awareness & Schulungen", required: () => true, always: true },
-  { key: "a72", name: "A.7.1/A.7.2 – Physische Zutrittskontrolle", required: () => true, always: true },
-  { key: "a74", name: "A.7.4 – Überwachung von Umgebungen (Video)", required: () => false, always: false },
-  { key: "a88", name: "A.8.8 – Management technischer Schwachstellen", required: () => true, always: true },
-  { key: "a816", name: "A.8.16 – Datenlecks-Management", required: () => true, always: true },
-  { key: "a824", name: "A.8.24 – Einsatz von Kryptografie", required: () => true, always: true },
-  { key: "branch", name: "Branchenkontrolle (siehe Scope)", required: () => true, always: false, branch: true },
-  { key: "a524", name: "A.5.24–A.5.28 – Incident Management & Kommunikation", required: (c) => c.size !== "klein", always: false },
-];
-
-/* Action-Items: grants = Flag, ab der man das Item besitzt; req = Flags, die zum Verbauen nötig sind */
-const ALL_ITEMS = [
-  { id: "wlan", emoji: "📶", name: "WLAN-Segmentierung (Gast-Netz/VLAN)", grants: "it", req: ["access"], desc: "Trennt Gast- und Firmennetz. Braucht erst die Zugriffsrichtlinie." },
-  { id: "2fa", emoji: "🔐", name: "2FA für alle Accounts", grants: "it", req: ["raci"], desc: "Zwei-Faktor-Schutz rollenbasiert eingeführt. Braucht die RACI-Matrix." },
-  { id: "vuln", emoji: "🐞", name: "Schwachstellen-Management", grants: "it", req: ["it"], desc: "Regelmäßiges Scannen und Patchen nach A.8.8." },
-  { id: "shredder", emoji: "🗑️", name: "DIN-66399-Aktenvernichtung", grants: "dumpster", req: [], desc: "Geschützte Papierentsorgung inkl. Container-Service." },
-  { id: "awareness", emoji: "🎓", name: "Awareness-Training-Kit", grants: "management", req: [], desc: "Materialien für Schulungen und Onboarding." },
-  { id: "badges", emoji: "🪪", name: "Besucher-Badge-System", grants: "visitor", req: [], desc: "Tagesbadges mit Protokollierung am Empfang." },
-  { id: "av", emoji: "📜", name: "AV-Vertrags-Vorlage (Art. 28 DSGVO)", grants: "supplier", req: [], desc: "Standardvertrag für Lieferanten-Datenverarbeitung." },
-  { id: "drp", emoji: "🚨", name: "Notfallhandbuch-Vorlage", grants: "physical", req: ["bia"], desc: "Incident-Response- und Notfallpläne. Braucht die BIA." },
-];
-
-/* Audit-Bereiche für den Map Manager + deterministische Differenzen je Bereich */
-const AUDIT_AREAS = [
-  { id: "outside", name: "Außenbereich & Gebäudehülle", finding: { text: "Mülltonne mit Papierabfall steht außerhalb des kontrollierten Bereichs – Vernichtungsnachweis (DIN 66399) fehlt.", requires: "shredder", reqLabel: "Action-Item 'DIN-66399-Aktenvernichtung' verbauen" } },
-  { id: "lobby", name: "Foyer / Besucherlenkung", finding: { text: "Besucherbadges: Rückgabeprotokoll für 2 Besucher lückenhaft.", requires: "badges", reqLabel: "Action-Item 'Besucher-Badge-System' verbauen" } },
-  { id: "floor1", name: "Management, HR & Rollen", finding: { text: "Richtlinie: Passwort-Regel wird in der Praxis nicht durchgesetzt (Stichprobe ergab 12-Zeichen-Grenze ungeprüft).", requires: "2fa", reqLabel: "Action-Item '2FA für alle Accounts' verbauen" } },
-  { id: "floor2", name: "IT, Einkauf & ISMS-Ablage", finding: { text: "Schwachstellen-Management: Patch-Stand einiger Systeme nicht nachweisbar dokumentiert.", requires: "vuln", reqLabel: "Action-Item 'Schwachstellen-Management' verbauen" } },
-  { id: "serverroom", name: "Serverraum (physische Sicherheit)", finding: { text: "Zutrittsprotokoll: Der Wartungstechniker von Tag 1 wurde ohne Nachregistrierung geführt.", requires: null, reqLabel: "Zutrittsprotokoll nachtragen (Maßnahme umsetzen)" } },
-];
-
-const DOC_DEFS = {
-  policy: { name: "Informationssicherheits-Richtlinie", file: "Informationssicherheits-Richtlinie.docx" },
-  supplier: { name: "Lieferantenbogen", file: "Lieferantenbogen.docx" },
-  physical: { name: "Physische Sicherheits-Checkliste", file: "Physische-Sicherheits-Checkliste.docx" },
-  visitor: { name: "Besucher-Protokoll", file: "Besucher-Protokoll.docx" },
-  soa: { name: "Statement of Applicability", file: "Statement-of-Applicability.docx" },
-  roles: { name: "Rollenkonzept", file: "Rollenkonzept.docx" },
-  raci: { name: "RACI-Matrix", file: "RACI-Matrix.docx" },
-  access: { name: "Zugriffsrichtlinie", file: "Zugriffsrichtlinie.docx" },
-  qmanual: { name: "QM-Handbuch (ISO 9001)", file: "QM-Handbuch.docx" },
-  bcm: { name: "BCM-Notfallplan (ISO 22301)", file: "BCM-Notfallplan.docx" },
-  privacy: { name: "Datenschutz-Verarbeitungsübersicht", file: "Datenschutz-Verarbeitungsuebersicht.docx" },
-  audit: { name: "Interner Auditbericht", file: "Auditbericht.docx" },
-  bia: { name: "Business Impact Analyse", file: "Business-Impact-Analyse.docx" },
-  kpi: { name: "KPI-Report", file: "KPI-Report.docx" },
-};
-
-const $ = (id) => document.getElementById(id);
-const screens = ["screen-title", "screen-char", "screen-scope", "screen-game", "screen-inventory", "screen-audit", "screen-docs", "screen-inbox"];
-let currentScreen = "screen-title";
-let backendOnline = null; // null = unbekannt, true/false nach Check
-
-function show(screenId) {
-  screens.forEach((s) => $(s).classList.add("hidden"));
-  $(screenId).classList.remove("hidden");
-  currentScreen = screenId;
-  $("hud").classList.toggle("hidden", screenId === "screen-title" || screenId === "screen-char" || screenId === "screen-scope");
-  if (screenId === "screen-game") renderQuestLog();
-}
-
-function toast(msg, isError) {
-  const el = $("toast");
-  el.textContent = msg;
-  el.classList.toggle("error", !!isError);
-  el.classList.remove("hidden");
-  clearTimeout(el._t);
-  el._t = setTimeout(() => el.classList.add("hidden"), 3500);
-}
-
-function addXp(amount) {
-  state.xp += amount;
-  $("hud-xp").textContent = `XP: ${state.xp}`;
-  save();
-}
-
-/* Skill-Multiplikatoren: Mara (+50 % auf Check/Doku), Ben (+50 % auf Technik) */
-function xpFor(tag, base) {
-  const mara = state.char && state.char.id === "mara";
-  const ben = state.char && state.char.id === "ben";
-  const mult = (tag === "check" && mara) || (tag === "tech" && ben) ? 1.5 : 1;
-  const amount = Math.round(base * mult);
-  if (mult > 1) toast(`✨ Skill-Bonus ${state.char.skills[0].name}: +${amount - base} XP`);
-  addXp(amount);
-}
-
-function registerDoc(type, payload) {
-  if (!state.docs.find((d) => d.type === type)) {
-    if (state.company) payload.company = state.company.name;
-    state.docs.push({ type, payload });
-    toast(`📄 Neues Dokument erstellt: ${DOC_DEFS[type].name}`);
-    save();
-  }
-}
-
-function updateDoc(type, payload) {
-  const doc = state.docs.find((d) => d.type === type);
-  if (doc) {
-    Object.assign(doc.payload, payload);
-  } else if (state.company) {
-    payload.company = state.company.name;
-    state.docs.push({ type, payload });
-  }
-  save();
-}
-
-/* ---------------- Save / Load ---------------- */
-function save() {
-  try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
-  } catch (e) { /* localStorage evtl. nicht verfügbar */ }
-}
-function loadSave() {
-  try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; }
-}
-
-/* ---------------- Titel, Charakter, Scope ---------------- */
-$("btn-start").addEventListener("click", () => {
-  if (loadSave() && !confirm("Es existiert ein Spielstand. Wirklich neu starten?")) return;
-  renderCharSelect();
-  show("screen-char");
-});
-$("btn-continue").addEventListener("click", () => {
-  const s = loadSave();
-  if (!s) return;
-  Object.assign(state, s);
-  startGame(state.map, state.px, state.py);
-});
-
-const existing = loadSave();
-if (existing && existing.char) $("btn-continue").style.display = "";
-
-function renderCharSelect() {
-  const list = $("char-list");
-  list.innerHTML = "";
-  CHARACTERS.forEach((c) => {
-    const card = document.createElement("div");
-    card.className = "char-card";
-    card.innerHTML = `<img class="char-img" src="${c.art}" alt="${c.name}"><h3>${c.emoji} ${c.name}</h3><p>${c.desc}</p>`
-      + c.skills.map((s) => `<p><strong>✨ ${s.name}:</strong> ${s.desc}</p>`).join("");
-    card.addEventListener("click", () => {
-      state.char = c;
-      show("screen-scope");
-    });
-    list.appendChild(card);
-  });
-}
-
-$("btn-scope-confirm").addEventListener("click", () => {
-  const name = $("company-name").value.trim() || "Muster GmbH";
-  const industry = $("company-industry").value;
-  const size = $("company-size").value;
-  state.company = { name, industry, size };
-  state.xp = 0;
-  state.flags = { ...DEFAULT_FLAGS, dumpster: false };
-  state.norms = { ism: true, qm: $("norm-qm").checked, bcm: $("norm-bcm").checked, privacy: $("norm-privacy").checked };
-  state.deployed = {};
-  state.storage = {};
-  state.findings = [];
-  state.auditAreas = [];
-  state.docs = [];
-  state.localReplies = [];
-  state.kpiData = null;
-  const normCount = 1 + (state.norms.qm ? 1 : 0) + (state.norms.bcm ? 1 : 0) + (state.norms.privacy ? 1 : 0);
-  toast(`Willkommen bei ${name}! Branche: ${INDUSTRIES[industry].label}, Größe: ${SIZES[size].label} – Integriertes Management mit ${normCount} Norm${normCount > 1 ? "en" : ""}: schwieriger, aber mehr Wert.`);
-  const spawn = findSpawn("outside");
-  startGame("outside", spawn.x, spawn.y);
-});
-
-function findSpawn(mapId) {
-  const map = world[mapId];
-  for (let y = 0; y < map.h; y++) {
-    const x = map.rows[y].indexOf("@");
-    if (x >= 0) return { x, y };
-  }
-  return { x: 1, y: 1 };
-}
-
-function startGame(mapId, px, py) {
-  $("hud-name").textContent = state.char.emoji + " " + state.char.name.split(" – ")[0];
-  $("hud-role").textContent = `ISM bei ${state.company.name}`;
-  $("hud-xp").textContent = `XP: ${state.xp}`;
-  show("screen-game");
-  const map = world[mapId];
-  if (typeof px === "number" && typeof py === "number" && px > map.w * TILE_SIZE) {
-    setMap(mapId, px, py);
-  } else {
-    setMap(mapId, px, py, true);
-  }
-  checkBackend();
-  save();
-}
-
-/* ---------------- Backend / Demo-Modus ---------------- */
-async function checkBackend() {
-  if (backendOnline !== null) return backendOnline;
-  try {
-    const resp = await fetch("/api/mail/inbox");
-    backendOnline = resp.ok;
-  } catch (e) {
-    backendOnline = false;
-  }
-  if (!backendOnline) toast("Demo-Modus: ohne Backend sind Downloads und Mail simuliert.", true);
-  return backendOnline;
-}
+/* ISM – THE GAME: Quest-Inhalte & Dialoge */
+import {
+  state, SIZES, INDUSTRIES, SOA_CONTROLS, ALL_ITEMS, DOC_DEFS,
+  registerDoc, updateDoc, addXp, xpFor, save,
+} from "../core/state.mjs";
+import {
+  dialogue, choices, done, gated, toast, overlayContent, closeOverlay,
+  checkBackend, backendAvailable,
+} from "../ui/ui.mjs";
+import { world } from "../data/maps.mjs";
 
 function demoKpiReply() {
   return {
@@ -278,220 +18,8 @@ function demoKpiReply() {
   };
 }
 
-/* ---------------- Bewegung & Rendering ---------------- */
-const canvas = $("game-canvas");
-const ctx = canvas.getContext("2d");
-const keys = {};
-let paused = false;
-let doorCooldown = 0;
-const PLAYER_SIZE = 20;
-const SPEED = 140;
-
-window.addEventListener("keydown", (e) => {
-  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) e.preventDefault();
-  keys[e.key.toLowerCase()] = true;
-  if (e.key === "Escape") closeOverlay();
-  if (e.key.toLowerCase() === "e" && !paused && currentScreen === "screen-game") tryInteract();
-});
-window.addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
-
-function setMap(mapId, px, py, tileCoords) {
-  const map = world[mapId];
-  canvas.width = map.w * TILE_SIZE;
-  canvas.height = map.h * TILE_SIZE;
-  state.map = mapId;
-  if (tileCoords) {
-    state.px = px * TILE_SIZE + TILE_SIZE / 2;
-    state.py = py * TILE_SIZE + TILE_SIZE / 2;
-  } else {
-    state.px = px;
-    state.py = py;
-  }
-  doorCooldown = 0.5;
-  $("hud-map").textContent = "📍 " + map.name;
-  save();
-}
-
-function solidAt(map, x, y) {
-  return tileAt(map, x, y).solid;
-}
-
-function canMove(map, nx, ny) {
-  const half = PLAYER_SIZE / 2;
-  const corners = [
-    [nx - half, ny - half], [nx + half, ny - half],
-    [nx - half, ny + half], [nx + half, ny + half],
-  ];
-  return corners.every(([cx, cy]) => !solidAt(map, Math.floor(cx / TILE_SIZE), Math.floor(cy / TILE_SIZE)));
-}
-
-function charUnder(map, x, y) {
-  return map.rows[Math.floor(y / TILE_SIZE)][Math.floor(x / TILE_SIZE)];
-}
-
-function update(dt) {
-  if (paused || currentScreen !== "screen-game") return;
-  const map = world[state.map];
-  let dx = 0, dy = 0;
-  if (keys["arrowleft"] || keys["a"]) dx -= 1;
-  if (keys["arrowright"] || keys["d"]) dx += 1;
-  if (keys["arrowup"] || keys["w"]) dy -= 1;
-  if (keys["arrowdown"] || keys["s"]) dy += 1;
-  if (dx && dy) { dx *= 0.707; dy *= 0.707; }
-
-  const nx = state.px + dx * SPEED * dt;
-  const ny = state.py + dy * SPEED * dt;
-  if (canMove(map, nx, state.py)) state.px = nx;
-  if (canMove(map, state.px, ny)) state.py = ny;
-
-  doorCooldown = Math.max(0, doorCooldown - dt);
-
-  const ch = charUnder(map, state.px, state.py);
-  const doorTarget = DOORS[state.map] && DOORS[state.map][ch];
-  if (doorTarget && doorCooldown === 0) {
-    const back = world[doorTarget];
-    const backChar = Object.entries(DOORS[doorTarget]).find(([, tgt]) => tgt === state.map);
-    if (backChar) {
-      outer:
-      for (let y = 0; y < back.h; y++) {
-        for (let x = 0; x < back.w; x++) {
-          if (back.rows[y][x] === backChar[0]) {
-            const spots = [[x, y - 1], [x - 1, y], [x + 1, y], [x, y + 1]];
-            const spot = spots.find(([sx, sy]) => !solidAt(back, sx, sy));
-            if (spot) { setMap(doorTarget, spot[0], spot[1], true); return; }
-            break outer;
-          }
-        }
-      }
-    }
-    const spawn = findSpawn(doorTarget);
-    setMap(doorTarget, spawn.x, spawn.y, true);
-  }
-
-  const near = nearestEntity();
-  $("interact-hint").classList.toggle("hidden", !near);
-  if (near) $("interact-hint").textContent = `E – ${near.label}`;
-}
-
-function nearestEntity() {
-  const map = world[state.map];
-  let best = null, bestDist = 48;
-  for (const e of map.entities) {
-    const ex = e.x * TILE_SIZE + TILE_SIZE / 2;
-    const ey = e.y * TILE_SIZE + TILE_SIZE / 2;
-    const dist = Math.hypot(ex - state.px, ey - state.py);
-    if (dist < bestDist) { best = e; bestDist = dist; }
-  }
-  return best;
-}
-
-function tryInteract() {
-  const e = nearestEntity();
-  if (e) openOverlay(e);
-}
-
-function draw() {
-  const map = world[state.map];
-  for (let y = 0; y < map.h; y++) {
-    for (let x = 0; x < map.w; x++) {
-      const ch = map.rows[y][x];
-      const ent = ENTITIES[ch];
-      const t = ent ? TILE[ent.bg] : (TILE[ch] || TILE["#"]);
-      ctx.fillStyle = t.color;
-      ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-      if (t.rack) {
-        ctx.fillStyle = "#3fb27f";
-        for (let i = 0; i < 3; i++) ctx.fillRect(x * TILE_SIZE + 6 + i * 8, y * TILE_SIZE + 6, 4, 4);
-        ctx.fillStyle = "#f0c674";
-        for (let i = 0; i < 3; i++) ctx.fillRect(x * TILE_SIZE + 6 + i * 8, y * TILE_SIZE + 14, 4, 4);
-      }
-      if (t.desk) {
-        ctx.fillStyle = "#5d452a";
-        ctx.fillRect(x * TILE_SIZE + 4, y * TILE_SIZE + 4, TILE_SIZE - 8, TILE_SIZE - 8);
-      }
-      if (ch === "W") {
-        ctx.fillStyle = "#7fb3d9";
-        ctx.fillRect(x * TILE_SIZE + 4, y * TILE_SIZE + 8, TILE_SIZE - 8, TILE_SIZE - 20);
-      }
-      if (t.emoji) {
-        ctx.font = `${TILE_SIZE - 6}px serif`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(t.emoji, x * TILE_SIZE + TILE_SIZE / 2, y * TILE_SIZE + TILE_SIZE / 2 + 1);
-      }
-    }
-  }
-  for (const e of map.entities) {
-    ctx.font = `${TILE_SIZE - 6}px serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(e.emoji, e.x * TILE_SIZE + TILE_SIZE / 2, e.y * TILE_SIZE + TILE_SIZE / 2 + 1);
-  }
-  ctx.font = "24px serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(state.char ? state.char.emoji : "🧑‍💼", state.px, state.py + 1);
-}
-
-let last = performance.now();
-function loop(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
-  last = now;
-  update(dt);
-  if (currentScreen === "screen-game") draw();
-  requestAnimationFrame(loop);
-}
-
-/* ---------------- Overlay-Dialoge ---------------- */
-function openOverlay(entity) {
-  paused = true;
-  $("overlay-title").textContent = entity.emoji + " " + entity.label;
-  const content = $("overlay-content");
-  content.innerHTML = "";
-  CONTENT[entity.action](content);
-  $("overlay").classList.remove("hidden");
-}
-function closeOverlay() {
-  $("overlay").classList.add("hidden");
-  paused = false;
-  save();
-}
-$("btn-overlay-close").addEventListener("click", closeOverlay);
-
-function dialogue(content, speaker, text) {
-  const div = document.createElement("div");
-  div.className = "dialogue";
-  div.innerHTML = `<div class="speaker">${speaker}</div><div class="text">${text}</div>`;
-  content.appendChild(div);
-}
-function choices(content, options) {
-  const box = document.createElement("div");
-  box.className = "choices";
-  options.forEach((opt) => {
-    const btn = document.createElement("button");
-    btn.className = "choice";
-    btn.textContent = opt.label;
-    btn.addEventListener("click", opt.action);
-    box.appendChild(btn);
-  });
-  content.appendChild(box);
-}
-function done(content, text) {
-  const msg = document.createElement("div");
-  msg.className = "dialogue";
-  msg.innerHTML = `<div class="text">✔ ${text || "Aufgabe erledigt! Fortsetzen: Esc oder ✖."}</div>`;
-  content.appendChild(msg);
-}
-
-function gated(content, flag, msg) {
-  if (state.flags[flag]) return false;
-  if (msg) toast(msg, true);
-  return true;
-}
-
-/* ---------------- Inhalte ---------------- */
-const CONTENT = {
-  /* --- Foyer: Besucherlenkung (physische Sicherheit) --- */
+export const CONTENT = {
+  /* --- Foyer: Besucherlenkung --- */
   reception(content) {
     if (state.flags.visitor) {
       dialogue(content, "🛎️ Empfang", "Alle heutigen Besucher sind protokolliert und begleitet. Danke!");
@@ -554,7 +82,7 @@ const CONTENT = {
     ]);
   },
 
-  /* --- Außenbereich: Aktenschredder / Dumpster Diving --- */
+  /* --- Außenbereich: Dumpster Diving --- */
   dumpster(content) {
     if (state.flags.dumpster) {
       dialogue(content, "🗑️ Mülltonne", "Keine Akten mehr auffindbar. Der Datenschutz ist gewahrt.");
@@ -606,6 +134,7 @@ const CONTENT = {
           dialogue(content, "👔 Geschäftsführung", `Guter Scope! ${SIZES[state.company.size].label} – damit kenne ich unsere Erwartungen. Freigabe erteilt.`);
           addXp(60);
           state.flags.management = true;
+          toast("🎒 Action-Item erhalten: Awareness-Training-Kit");
           done(content);
         },
       },
@@ -619,11 +148,12 @@ const CONTENT = {
     ];
     if (state.char.id === "mara") {
       opts.push({
-        label: "🤝 'Sie kennen mich – ich kenne jede Abteilung. Lassen Sie mich das pragmatisch angehen.'",
+        label: "🤝 'Ich verstehe Ihre Sorgen – lassen Sie uns gemeinsam die Risiken priorisieren. Sie entscheiden.' (Empathie)",
         action: () => {
-          dialogue(content, "👔 Geschäftsführung", "Das glaube ich Ihnen. Freigabe erteilt – los geht's beim Empfang und bei HR!");
-          addXp(50);
+          dialogue(content, "👔 Geschäftsführung", "So wünsche ich mir das. Freigabe erteilt – los geht's beim Empfang und bei HR!");
+          addXp(60);
           state.flags.management = true;
+          toast("🎒 Action-Item erhalten: Awareness-Training-Kit");
           done(content);
         },
       });
@@ -631,15 +161,66 @@ const CONTENT = {
     choices(content, opts);
   },
 
-  /* --- HR: Richtlinie --- */
+  /* --- HR: Richtlinie, Rollen, Privacy --- */
   hr(content) {
     if (gated(content, "management", "Ohne Management-Freigabe kann HR nicht arbeiten.")) return;
     if (state.flags.hr && state.flags.roles && (!state.norms.privacy || state.flags.privacy)) {
       dialogue(content, "🧑‍💼 HR-Leitung", "Richtlinie, Rollenkonzept" + (state.norms.privacy ? " und Datenschutz-Übersicht" : "") + " stehen. Die Rollenzuweisung erfolgt am Organigramm (Flur unten).");
       return;
     }
-    /* Stufe 3: Datenschutz-Verarbeitungsübersicht (nur bei ISO 27701) */
-    if (state.flags.hr && state.flags.roles && state.norms.privacy) {
+    if (!state.flags.hr) {
+      dialogue(content, "🧑‍💼 HR-Leitung", "Eine Sicherheitsrichtlinie? Gut – aber die Regeln müssen für alle verständlich sein. Wählen Sie die Kernregeln-Sätze aus:");
+      const box = document.createElement("div");
+      box.className = "checklist";
+      const rules = [
+        ["pwd", "Passwörter: mindestens 12 Zeichen, kein Wiederverwenden"],
+        ["lock", "Arbeitsplätze: Bildschirm sperren beim Verlassen"],
+        ["incident", "Sicherheitsvorfälle umgehend dem ISM melden"],
+        ["phish", "Phishing-Mails nicht anklicken, Absender prüfen"],
+        ["device", "Private Geräte nur mit Freigabe für Firmen-Daten"],
+        ["dispose", "Papier mit vertraulichen Daten nur geschreddert vernichten (DIN 66399)"],
+        ["badge", "Fremde Personen ohne Badge nicht durch Türen lassen (Tailgating)"],
+      ];
+      rules.forEach(([id, text]) => {
+        const label = document.createElement("label");
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.dataset.rule = id;
+        if (state.flags.dumpster && id === "dispose") cb.checked = true;
+        label.appendChild(cb);
+        label.appendChild(document.createTextNode(text));
+        box.appendChild(label);
+      });
+      content.appendChild(box);
+      choices(content, [{
+        label: "📤 Richtlinie finalisieren und freigeben",
+        action: () => {
+          const checked = [...box.querySelectorAll("input:checked")].map((cb) => cb.dataset.rule);
+          if (checked.length < 5) {
+            toast("HR will mindestens 5 Regeln in der Richtlinie.", true);
+            return;
+          }
+          const ruleTexts = {
+            pwd: "Passwörter müssen mindestens 12 Zeichen haben und dürfen nicht wiederverwendet werden.",
+            lock: "Geräte sind bei Verlassen des Arbeitsplatzes zu sperren.",
+            incident: "Sicherheitsvorfälle sind umgehend dem ISM zu melden.",
+            phish: "Verdächtige E-Mails (Phishing) dürfen nicht angeklickt werden; Absender sind zu prüfen.",
+            device: "Private Geräte dürfen Firmendaten nur nach Freigabe verarbeiten.",
+            dispose: "Papier mit vertraulichen Daten ist nach DIN 66399 zu vernichten (Schutzstufe mindestens P-4).",
+            badge: "Fremde Personen sind ohne Besucherbadge nicht einzulassen; Tailgating ist untersagt.",
+          };
+          const chosen = checked.map((id) => ruleTexts[id]);
+          dialogue(content, "🧑‍💼 HR-Leitung", "Sehr gut. Ich kommuniziere die Richtlinie an alle Mitarbeitenden. Das Dokument liegt in Ihrem Dokumente-Menü.");
+          registerDoc("policy", { rules: chosen, approvedBy: "Geschäftsführung", author: state.char.name });
+          state.flags.hr = true;
+          xpFor("check", 75);
+          done(content, "Nächster Schritt bei HR: Rollen & Verantwortlichkeiten klären!");
+        },
+      }]);
+      return;
+    }
+    /* Stufe 3: Privacy (ISO 27701) – erst nach Rollenkonzept */
+    if (state.flags.roles && state.norms.privacy && !state.flags.privacy) {
       dialogue(content, "🧑‍💼 HR-Leitung", "Sie haben ISO 27701 gewählt – also Privacy integriert! Erfassen Sie die Datenkategorien, die wir verarbeiten:");
       const pbox = document.createElement("div");
       pbox.className = "checklist";
@@ -672,57 +253,6 @@ const CONTENT = {
         },
       }]);
       return;
-    }
-    if (!state.flags.hr) {
-    dialogue(content, "🧑‍💼 HR-Leitung", "Eine Sicherheitsrichtlinie? Gut – aber die Regeln müssen für alle verständlich sein. Wählen Sie die Kernregeln-Sätze aus:");
-    const box = document.createElement("div");
-    box.className = "checklist";
-    const rules = [
-      ["pwd", "Passwörter: mindestens 12 Zeichen, kein Wiederverwenden"],
-      ["lock", "Arbeitsplätze: Bildschirm sperren beim Verlassen"],
-      ["incident", "Sicherheitsvorfälle umgehend dem ISM melden"],
-      ["phish", "Phishing-Mails nicht anklicken, Absender prüfen"],
-      ["device", "Private Geräte nur mit Freigabe für Firmen-Daten"],
-      ["dispose", "Papier mit vertraulichen Daten nur geschreddert vernichten (DIN 66399)"],
-      ["badge", "Fremde Personen ohne Badge nicht durch Türen lassen (Tailgating)"],
-    ];
-    rules.forEach(([id, text]) => {
-      const label = document.createElement("label");
-      const cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.dataset.rule = id;
-      if (state.flags.dumpster && id === "dispose") cb.checked = true;
-      label.appendChild(cb);
-      label.appendChild(document.createTextNode(text));
-      box.appendChild(label);
-    });
-    content.appendChild(box);
-    choices(content, [{
-      label: "📤 Richtlinie finalisieren und freigeben",
-      action: () => {
-        const checked = [...box.querySelectorAll("input:checked")].map((cb) => cb.dataset.rule);
-        if (checked.length < 5) {
-          toast("HR will mindestens 5 Regeln in der Richtlinie.", true);
-          return;
-        }
-        const ruleTexts = {
-          pwd: "Passwörter müssen mindestens 12 Zeichen haben und dürfen nicht wiederverwendet werden.",
-          lock: "Geräte sind bei Verlassen des Arbeitsplatzes zu sperren.",
-          incident: "Sicherheitsvorfälle sind umgehend dem ISM zu melden.",
-          phish: "Verdächtige E-Mails (Phishing) dürfen nicht angeklickt werden; Absender sind zu prüfen.",
-          device: "Private Geräte dürfen Firmendaten nur nach Freigabe verarbeiten.",
-          dispose: "Papier mit vertraulichen Daten ist nach DIN 66399 zu vernichten (Schutzstufe mindestens P-4).",
-          badge: "Fremde Personen sind ohne Besucherbadge nicht einzulassen; Tailgating ist untersagt.",
-        };
-        const chosen = checked.map((id) => ruleTexts[id]);
-        dialogue(content, "🧑‍💼 HR-Leitung", "Sehr gut. Ich kommuniziere die Richtlinie an alle Mitarbeitenden. Das Dokument liegt in Ihrem Dokumente-Menü.");
-        registerDoc("policy", { rules: chosen, approvedBy: "Geschäftsführung", author: state.char.name });
-        state.flags.hr = true;
-        xpFor("check", 75);
-        done(content, "Nächster Schritt bei HR: Rollen & Verantwortlichkeiten klären!");
-      },
-    }]);
-    return;
     }
     /* Stufe 2: Rollen definieren */
     dialogue(content, "🧑‍💼 HR-Leitung", "Bevor Sie irgendwo Zugriffe oder Technik planen: Welche Rollen gibt es bei uns überhaupt im Security-Kontext? Wählen Sie die Rollen für das Rollenkonzept aus:");
@@ -776,7 +306,7 @@ const CONTENT = {
     }]);
   },
 
-  /* --- Organigramm: Rollenzuweisung & RACI --- */
+  /* --- Organigramm: RACI --- */
   orgchart(content) {
     if (gated(content, "roles", "Für die RACI-Matrix brauche ich zuerst das Rollenkonzept von HR.")) return;
     if (state.flags.raci) {
@@ -844,7 +374,7 @@ const CONTENT = {
     }]);
   },
 
-  /* --- IT: Quiz + Kennzahlen & Vorfälle --- */
+  /* --- IT: Quiz + Zugriffsrichtlinie + Kennzahlen --- */
   it(content) {
     if (gated(content, "hr", "Die IT will erst eine kommunizierte Richtlinie sehen.")) return;
     if (!state.flags.it) {
@@ -913,7 +443,6 @@ const CONTENT = {
       askQ();
       return;
     }
-    /* Quiz bestanden: Menü mit Zugriffsrichtlinie + Kennzahlen & Vorfällen */
     dialogue(content, "🖥️ IT-Leitung", "Was brauchen Sie? Ich kann die rollenbasierte Zugriffsrichtlinie erstellen (braucht Rollenkonzept + RACI) – oder Sie holen Kennzahlen und Vorfälle für den KPI-Report (eintippen oder per Mail anfragen).");
     const accessOpt = {
       label: "🔐 Rollenbasierte Zugriffsrichtlinie erstellen",
@@ -970,7 +499,7 @@ const CONTENT = {
         label: "📥 Antwort aus dem Postfach übernehmen",
         action: async () => {
           let values = null;
-          if (backendOnline !== false) {
+          if (backendAvailable() !== false) {
             try {
               const resp = await fetch("/api/mail/replies");
               const data = await resp.json();
@@ -979,9 +508,9 @@ const CONTENT = {
           }
           if (!values && state.localReplies.length) values = state.localReplies[state.localReplies.length - 1].values;
           if (!values) { toast("Noch keine Antwort da. Fragen Sie zuerst per Mail an – oder tippen Sie selbst.", true); return; }
-          $("kpi-schulung").value = values.schulung;
-          $("kpi-incidents").value = String(values.incidents);
-          $("kpi-suppliers").value = values.suppliers;
+          document.getElementById("kpi-schulung").value = values.schulung;
+          document.getElementById("kpi-incidents").value = String(values.incidents);
+          document.getElementById("kpi-suppliers").value = values.suppliers;
           state.kpiData = values;
           toast("Werte aus der IT-Antwort übernommen.");
           save();
@@ -991,9 +520,9 @@ const CONTENT = {
         label: "📊 KPI-Report mit den eingetragenen Werten erstellen",
         action: () => {
           if (gated(content, "bia", "Der KPI-Report braucht erst die abgeschlossene BIA (Krisenstab).")) return;
-          const schulung = $("kpi-schulung").value.trim();
-          const incidents = $("kpi-incidents").value.trim();
-          const suppliers = $("kpi-suppliers").value.trim();
+          const schulung = document.getElementById("kpi-schulung").value.trim();
+          const incidents = document.getElementById("kpi-incidents").value.trim();
+          const suppliers = document.getElementById("kpi-suppliers").value.trim();
           if (!schulung || !incidents || !suppliers) { toast("Bitte alle drei Kennzahlen eintragen (selbst oder per Mail).", true); return; }
           updateDoc("kpi", { kpis: [
             { name: "Schulungsteilnahme", target: SIZES[state.company.size].kpiTargetSchulung, actual: schulung },
@@ -1010,7 +539,7 @@ const CONTENT = {
           reward.className = "reward-img";
           reward.alt = "ISMS-Zertifikat";
           content.appendChild(reward);
-          done(content);
+          done(content, "Level 2 freigeschaltet: 🗺️ Auditplan im HUD – internes Audit & externe Zertifizierung!");
         },
       },
     ]);
@@ -1044,10 +573,10 @@ const CONTENT = {
         dialogue(content, "📦 Einkaufsleitung", "Bogen dokumentiert. Und jetzt die SoA-Ablage im Flur – und der Serverraum wartet auch.");
         registerDoc("supplier", {
           supplier: "CloudHost AG",
-          category: $("sup-category").value,
-          personalData: $("sup-pdata").value,
-          criticality: Number($("sup-crit").value),
-          measures: $("sup-measures").value,
+          category: document.getElementById("sup-category").value,
+          personalData: document.getElementById("sup-pdata").value,
+          criticality: Number(document.getElementById("sup-crit").value),
+          measures: document.getElementById("sup-measures").value,
           assessment: "bewertet im ISMS-Prozess",
         });
         state.flags.supplier = true;
@@ -1058,7 +587,7 @@ const CONTENT = {
     }]);
   },
 
-  /* --- SoA (ISMS-Ablage) --- */
+  /* --- SoA --- */
   soa(content) {
     if (gated(content, "it", "Die SoA-Ablage schließen Sie auf, sobald die IT hinter Ihnen steht.")) return;
     if (state.flags.soa) {
@@ -1122,7 +651,7 @@ const CONTENT = {
     }]);
   },
 
-  /* --- Serverraum: Physische Sicherheit --- */
+  /* --- Serverraum --- */
   serverroom(content) {
     if (gated(content, "supplier", "Konzentrieren Sie sich erst auf die Lieferanten (Einkauf, 2. OG).")) return;
     if (state.flags.physical) {
@@ -1173,7 +702,7 @@ const CONTENT = {
     }]);
   },
 
-  /* --- Technik-Workshop: Action-Items verbauen --- */
+  /* --- Technik-Workshop --- */
   workshop(content) {
     if (gated(content, "management", "Ohne Management-Freigabe gibt es kein Budget für den Workshop.")) return;
     dialogue(content, "🛠️ Technik-Workshop", "Hier verbauen Sie erworbene Action-Items zu echten Maßnahmen. Wichtig: Manche brauchen Voraussetzungen – die WLAN-Segmentierung z. B. erst die Zugriffsrichtlinie (IT), 2FA die RACI-Matrix.");
@@ -1203,9 +732,8 @@ const CONTENT = {
         btn.addEventListener("click", () => {
           state.deployed[item.id] = true;
           xpFor("tech", 40);
-          toast(`🔧 Maßnahme umgesetzt: ${item.name} (+40 XP)`);
-          const cl = card.className.replace(/ missing|/, "");
-          card.className = cl + " deployed";
+          toast(`🔧 Maßnahme umgesetzt: ${item.name}`);
+          card.className = card.className.replace(" missing", "") + " deployed";
           statusEl.innerHTML = `<p class="item-status done">✔ verbaut</p>`;
           btn.remove();
           const total = ALL_ITEMS.filter((i) => state.deployed[i.id]).length;
@@ -1222,10 +750,10 @@ const CONTENT = {
       list.appendChild(card);
     });
     content.appendChild(list);
-    dialogue(content, "🛠️ Technik-Workshop", `Umgesetzte Maßnahmen: ${deployedCount} von ${ALL_ITEMS.length}. Verbuchte Maßnahmen fließen später in den KPI-Report ein.`);
+    dialogue(content, "🛠️ Technik-Workshop", `Umgesetzte Maßnahmen: ${deployedCount} von ${ALL_ITEMS.length}. Verbaute Maßnahmen fließen später in den KPI-Report ein.`);
   },
 
-  /* --- QMB: Qualitätsmanagement (ISO 9001, nur wenn Norm gewählt) --- */
+  /* --- QMB (ISO 9001) --- */
   qmb(content) {
     if (!state.norms.qm) {
       dialogue(content, "📐 QMB", "Qualitätsmanagement? Das haben Sie bei Spielstart nicht als Norm gewählt – ohne ISO 9001 brauche ich Sie nicht. (Neustart mit Normenauswahl möglich)");
@@ -1270,7 +798,7 @@ const CONTENT = {
     }]);
   },
 
-  /* --- Externe(r) Auditor/in: Zertifizierungsprüfung (Level 2) --- */
+  /* --- Externer Auditor --- */
   externalaudit(content) {
     if (gated(content, "audit", "Die externe Zertifizierung braucht erst das abgeschlossene interne Audit (🗺️ Auditplan im HUD).")) return;
     if (state.flags.cert2) {
@@ -1301,7 +829,7 @@ const CONTENT = {
     done(content, "🏆 Level 2 abgeschlossen: integriertes Managementsystem zertifiziert!");
   },
 
-  /* --- Bereichs-Ablage: Dokumentenlenkung --- */
+  /* --- Bereichs-Ablage --- */
   storage(content) {
     const mapId = state.map;
     const areaName = world[mapId].name;
@@ -1351,7 +879,7 @@ const CONTENT = {
     content.appendChild(box);
   },
 
-  /* --- Krisenstab: BIA --- */
+  /* --- Krisenstab: BIA + BCM --- */
   bia(content) {
     if (gated(content, "supplier", "Der Krisenstab wartet auf die Lieferanten- und Sicherheitsprüfung.")) return;
     if (state.flags.bia) {
@@ -1451,285 +979,3 @@ const CONTENT = {
     }]);
   },
 };
-
-/* ---------------- Questlog ---------------- */
-function renderQuestLog() {
-  const log = $("quest-log");
-  const quests = [
-    ["management", "👔 Freigabe beim Management erhalten"],
-    ["visitor", "🛎️ Besucher-Protokoll am Empfang erstellen"],
-    ["hr", "🧑‍💼 Sicherheitsrichtlinie mit HR erstellen"],
-    ["roles", "🧭 Rollenkonzept bei HR definieren"],
-    ["raci", "🧭 RACI-Matrix am Organigramm zuweisen"],
-    ["it", "🖥️ ISO-27001-Check in der IT bestehen"],
-    ["access", "🔐 Zugriffsrichtlinie bei der IT erstellen"],
-    ["supplier", "📦 Lieferantenbogen beim Einkauf erstellen"],
-    ["soa", "🗂️ Statement of Applicability (Ablage 2. OG) finalisieren"],
-    ["physical", "🧯 Physische Checks im Serverraum abschließen"],
-    ["bia", "📈 Business Impact Analyse abschließen"],
-    ["kpi", "📊 KPI-Report mit IT-Kennzahlen & Vorfällen erstellen (IT)"],
-    ["qm", state.norms && state.norms.qm ? "📐 QM-Handbuch beim QMB erstellen (ISO 9001)" : null],
-    ["privacy", state.norms && state.norms.privacy ? "🛡️ Datenschutz-Verarbeitungsübersicht bei HR (ISO 27701)" : null],
-    ["bcm", state.norms && state.norms.bcm ? "🚨 BCM-Notfallplan beim Krisenstab (ISO 22301)" : null],
-    ["audit", "🔍 Internes Audit durchführen & Differenzen schließen (🗺️ Auditplan)"],
-    ["cert2", "🎓 Externe Zertifizierung beim Auditor/in bestehen (2. OG)"],
-  ].filter(Boolean);
-  log.innerHTML = "<h3>📋 Questlog</h3>" + quests.map(
-    ([f, text]) => `<li class="${state.flags[f] ? "done" : ""}">${text}</li>`
-  ).join("");
-}
-
-/* ---------------- Inventar ---------------- */
-$("btn-inventory").addEventListener("click", () => { renderInventory(); show("screen-inventory"); });
-$("btn-inv-back").addEventListener("click", () => show("screen-game"));
-
-function renderInventory() {
-  const list = $("item-list");
-  list.innerHTML = "";
-  ALL_ITEMS.forEach((item) => {
-    const owned = state.flags[item.grants];
-    const deployed = state.deployed[item.id];
-    const card = document.createElement("div");
-    card.className = "item-card" + (deployed ? " deployed" : owned ? "" : " missing");
-    const status = deployed
-      ? `<p class="item-status done">✔ verbaut (Technik-Workshop)</p>`
-      : owned
-        ? `<p class="item-status ok">im Inventar – bereit zum Verbauen</p>`
-        : `<p class="item-status warn">🔒 noch nicht erworben</p>`;
-    card.innerHTML = `<div class="card-emoji">${item.emoji}</div><h3>${item.name}</h3><p>${item.desc}</p>${status}`;
-    list.appendChild(card);
-  });
-  const docsBox = $("inv-docs");
-  docsBox.innerHTML = "";
-  Object.entries(DOC_DEFS).forEach(([type, def]) => {
-    const owned = state.docs.find((d) => d.type === type);
-    if (!owned) return;
-    const card = document.createElement("div");
-    card.className = "doc-card";
-    card.innerHTML = `<div class="card-emoji">📄</div><h3>${def.name}</h3><p>Erstellt – Downloads im Dokumente-Menü.</p>`;
-    docsBox.appendChild(card);
-  });
-  if (!docsBox.children.length) {
-    docsBox.innerHTML = "<p class='hint'>Noch keine Dokumente erstellt.</p>";
-  }
-}
-
-/* ---------------- Auditplan (Map Manager) ---------------- */
-$("btn-audit").addEventListener("click", () => {
-  if (!state.flags.kpi) { toast("Der Auditplan öffnet sich, sobald der KPI-Report erstellt ist (Level-1-Abschluss).", true); return; }
-  renderAudit();
-  show("screen-audit");
-});
-$("btn-audit-back").addEventListener("click", () => show("screen-game"));
-
-function renderAudit() {
-  const box = $("audit-content");
-  box.innerHTML = "";
-  const intro = document.createElement("div");
-  intro.className = "dialogue";
-  intro.innerHTML = `<div class="text">${state.flags.audit ? "Internes Audit läuft/abgeschlossen. Differenzen schließen, dann externe Zertifizierung beim Auditor (2. OG)." : "Wähle die Teilbereiche für das interne Audit und starte. Jeder Bereich enthält genau eine typische Differenz (Abweichung)."}</div>`;
-  box.appendChild(intro);
-
-  if (!state.auditAreas.length) {
-    const areaBox = document.createElement("div");
-    areaBox.className = "checklist";
-    AUDIT_AREAS.forEach((area) => {
-      const label = document.createElement("label");
-      const cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.dataset.area = area.id;
-      cb.checked = true;
-      label.appendChild(cb);
-      label.appendChild(document.createTextNode(area.name + " – " + world[area.id].name));
-      areaBox.appendChild(label);
-    });
-    box.appendChild(areaBox);
-    const startBtn = document.createElement("button");
-    startBtn.className = "btn";
-    startBtn.textContent = "🔍 Internes Audit starten";
-    startBtn.addEventListener("click", () => {
-      const selected = [...areaBox.querySelectorAll("input:checked")].map((cb) => cb.dataset.area);
-      if (!selected.length) { toast("Mindestens einen Bereich wählen.", true); return; }
-      state.auditAreas = selected;
-      state.findings = AUDIT_AREAS.filter((a) => selected.includes(a.id)).map((a) => ({
-        area: a.id,
-        areaName: a.name,
-        text: a.finding.text,
-        requires: a.finding.requires,
-        reqLabel: a.finding.reqLabel,
-        closed: false,
-      }));
-      addXp(30);
-      toast(`Audit in ${selected.length} Bereich${selected.length > 1 ? "en" : ""} durchgeführt – ${state.findings.length} Differenz(en) dokumentiert.`);
-      save();
-      renderAudit();
-    });
-    box.appendChild(startBtn);
-    return;
-  }
-
-  /* Findings-Liste */
-  state.findings.forEach((finding, idx) => {
-    const card = document.createElement("div");
-    card.className = "item-card" + (finding.closed ? " deployed" : "");
-    const reqOk = !finding.requires || state.deployed[finding.requires];
-    const status = finding.closed
-      ? `<p class="item-status done">✔ Differenz geschlossen (Maßnahme wirksam)</p>`
-      : reqOk
-        ? `<p class="item-status ok">Maßnahme möglich: ${finding.reqLabel}</p>`
-        : `<p class="item-status warn">⚠ Voraussetzung: ${finding.reqLabel}</p>`;
-    card.innerHTML = `<h3>🔎 ${finding.areaName}</h3><p>${finding.text}</p>${status}`;
-    if (!finding.closed && reqOk) {
-      const btn = document.createElement("button");
-      btn.className = "btn-small";
-      btn.style.margin = "8px 0 0";
-      btn.textContent = "🔧 Maßnahme umsetzen & Differenz schließen";
-      btn.addEventListener("click", () => {
-        finding.closed = true;
-        addXp(40);
-        toast("Differenz geschlossen. Wirksamkeit wird im nächsten Audit geprüft.");
-        save();
-        checkAuditComplete();
-        renderAudit();
-      });
-      card.appendChild(btn);
-    }
-    box.appendChild(card);
-  });
-
-  const summary = document.createElement("p");
-  summary.className = "hint";
-  summary.textContent = `Geprüfte Bereiche: ${state.auditAreas.length} · Offene Differenzen: ${state.findings.filter((f) => !f.closed).length}`;
-  box.appendChild(summary);
-}
-
-function checkAuditComplete() {
-  if (state.flags.audit) return;
-  if (state.findings.length && state.findings.every((f) => f.closed)) {
-    state.flags.audit = true;
-    registerDoc("audit", {
-      areas: state.auditAreas.map((id) => AUDIT_AREAS.find((a) => a.id === id).name),
-      findings: state.findings.map((f) => ({ area: f.areaName, text: f.text, status: "geschlossen – Maßnahme umgesetzt" })),
-    });
-    toast("📋 Interner Auditbericht erstellt. Jetzt zur externen Zertifizierung: Auditor/in (2. OG)!");
-  }
-}
-
-/* ---------------- Dokumente ---------------- */
-$("btn-docs").addEventListener("click", () => { renderDocs(); show("screen-docs"); });
-$("btn-docs-back").addEventListener("click", () => show("screen-game"));
-
-function renderDocs() {
-  const list = $("doc-list");
-  list.innerHTML = "";
-  checkBackend().then((online) => {
-    if (!online) {
-      const note = document.createElement("p");
-      note.className = "hint";
-      note.textContent = "Demo-Modus: Starte server.py (python server.py), um echte Word-Downloads und Mail-Versand zu nutzen.";
-      list.appendChild(note);
-    }
-  });
-  Object.entries(DOC_DEFS).forEach(([type, def]) => {
-    const owned = state.docs.find((d) => d.type === type);
-    const card = document.createElement("div");
-    card.className = "doc-card" + (owned ? "" : " locked");
-    card.innerHTML = `<div class="card-emoji">📄</div><h3>${def.name}</h3><p>${owned ? "Erstellt – bereit zum Download." : "Noch nicht erstellt – im Spielverlauf freischalten."}</p>`;
-    if (owned) {
-      const actions = document.createElement("div");
-      actions.className = "doc-actions";
-      const dl = document.createElement("button");
-      dl.className = "btn-small";
-      dl.textContent = backendOnline === false ? "⬇️ Download (nur mit Backend)" : "⬇️ Download (.docx)";
-      dl.addEventListener("click", () => downloadDoc(type));
-      const mail = document.createElement("button");
-      mail.className = "btn-small";
-      mail.textContent = "✉️ Per Mail zusenden";
-      mail.addEventListener("click", () => mailDoc(type));
-      actions.appendChild(dl);
-      actions.appendChild(mail);
-      card.appendChild(actions);
-    }
-    list.appendChild(card);
-  });
-}
-
-async function downloadDoc(type) {
-  const doc = state.docs.find((d) => d.type === type);
-  if (!doc) return;
-  if (backendOnline === false) { toast("Demo-Modus: Downloads brauchen das Python-Backend (python server.py).", true); return; }
-  try {
-    const resp = await fetch(`/api/documents/${type}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(doc.payload),
-    });
-    if (!resp.ok) throw new Error();
-    const blob = await resp.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = DOC_DEFS[type].file;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast(`${DOC_DEFS[type].file} heruntergeladen.`);
-  } catch (e) {
-    backendOnline = false;
-    toast("Download fehlgeschlagen – läuft server.py? Sonst Demo-Modus aktiv.", true);
-  }
-}
-
-async function mailDoc(type) {
-  const doc = state.docs.find((d) => d.type === type);
-  if (!doc) return;
-  if (backendOnline === false) { toast("Demo-Modus: Mail-Versand braucht das Python-Backend.", true); return; }
-  try {
-    const resp = await fetch("/api/mail/send", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ docType: type, payload: doc.payload, recipient: "ism@muster-gmbh.example" }),
-    });
-    const data = await resp.json();
-    if (resp.ok) toast(data.message); else toast("Versand fehlgeschlagen.", true);
-  } catch (e) {
-    backendOnline = false;
-    toast("Mail-Versand fehlgeschlagen – Demo-Modus aktiv.", true);
-  }
-}
-
-/* ---------------- Postfach ---------------- */
-$("btn-inbox").addEventListener("click", async () => {
-  const list = $("inbox-list");
-  list.innerHTML = "<p class='hint'>Lade …</p>";
-  show("screen-inbox");
-  let messages = [];
-  try {
-    const resp = await fetch("/api/mail/inbox");
-    if (resp.ok) messages = (await resp.json()).messages;
-  } catch (e) { /* Demo-Modus */ }
-  if (backendOnline === false) {
-    messages = [
-      ...state.localReplies.map((r) => ({ from: r.from, subject: r.subject, text: r.text })),
-      ...messages,
-    ];
-  }
-  list.innerHTML = "";
-  if (!messages.length) {
-    list.innerHTML = "<p class='hint'>Keine Mails. Frage bei der IT per Mail nach Kennzahlen oder sende dir ein Dokument über das Dokumente-Menü.</p>";
-    return;
-  }
-  messages.forEach((m) => {
-    const item = document.createElement("div");
-    item.className = "inbox-item";
-    if (m.attachment) {
-      item.innerHTML = `✉️ <strong>Von:</strong> ism@muster-gmbh.example &nbsp; <strong>Anhang:</strong> ${m.attachment}`;
-    } else {
-      item.innerHTML = `✉️ <strong>Von:</strong> ${m.from} &nbsp; <strong>Betreff:</strong> ${m.subject}<br><br>${(m.text || "").replace(/\n/g, "<br>")}`;
-    }
-    list.appendChild(item);
-  });
-});
-$("btn-inbox-back").addEventListener("click", () => show("screen-game"));
-
-/* ---------------- Start ---------------- */
-requestAnimationFrame(loop);

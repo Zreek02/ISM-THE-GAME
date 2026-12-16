@@ -85,8 +85,8 @@ h2 { margin-bottom: 12px; color: #58a6ff; }
 .char-card h3, .doc-card h3 { margin: 8px 0 6px; color: #58a6ff; }
 .char-card p, .doc-card p { color: #8b949e; font-size: .9rem; }
 
-#game-wrap { position: relative; border-radius: 10px; overflow: hidden; border: 1px solid #30363d; }
-#game-canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+#game-wrap { position: relative; border-radius: 10px; overflow: hidden; border: 1px solid #30363d; background: #0d1117; min-height: 480px; }
+#game-wrap canvas { display: block; margin: 0 auto; }
 
 #overlay {
   position: absolute; inset: 0; background: rgba(13, 17, 23, .93);
