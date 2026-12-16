@@ -1,5 +1,5 @@
 /* ISM – THE GAME – Hauptlogik */
-const SAVE_KEY = "ism_save_v2";
+const SAVE_KEY = "ism_save_v3";
 const TILE_SIZE = 32;
 
 const DEFAULT_FLAGS = { management: false, visitor: false, hr: false, roles: false, raci: false, access: false, it: false, supplier: false, soa: false, physical: false, bia: false, kpi: false };
@@ -19,9 +19,28 @@ const state = {
 };
 
 const CHARACTERS = [
-  { id: "ciso", emoji: "🕵️", name: "Alex – die zertifizierte CISO", desc: "ISO-27001-Auditoren-Erfahrung. Überzeugt mit Normen-Knowledge.", bonus: "Normen-Fragen geben doppelte XP." },
-  { id: "praktiker", emoji: "🔧", name: "Sam – der Praktiker", desc: "Aus der IT gekommen. Kennt jede Abteilung, redet simpel.", bonus: "Dialoge haben eine zusätzliche Überzeugungs-Option." },
-  { id: "auditorin", emoji: "📊", name: "Kim – die Auditorin", desc: "Liebt Checklisten und Dokumentation. Strukturiert bis ins Detail.", bonus: "Bögen und Checklisten geben doppelte XP." },
+  {
+    id: "mara",
+    emoji: "👩‍💼",
+    art: "assets/mara-sheet.png",
+    name: "Mara Weber – ISM-Managerin",
+    desc: "Externe Auditorin mit ISO-27001-Zertifizierung. Denkt in Prozessen, Richtlinien und Nachvollziehbarkeit.",
+    skills: [
+      { name: "Struktur & Dokumentation", desc: "Checklisten, SoA, RACI und Rollenkonzept geben +50 % XP" },
+      { name: "Empathie", desc: "Zusätzliche Überzeugungs-Option beim Management" },
+    ],
+  },
+  {
+    id: "ben",
+    emoji: "🧑‍💻",
+    art: "assets/ben-sheet.png",
+    name: "Ben Novak – ISM-Manager",
+    desc: "Gelernter IT-Security-Engineer. Kennt Switches, Racks und Firewalls aus dem Eff-Eff.",
+    skills: [
+      { name: "Technik-Affinität", desc: "Werkstatt-Maßnahmen und Serverraum-Checks geben +50 % XP" },
+      { name: "Analytisch", desc: "Im IT-Quiz wird ein Fehler pro Durchlauf verziehen" },
+    ],
+  },
 ];
 
 const SIZES = {
@@ -103,6 +122,16 @@ function addXp(amount) {
   save();
 }
 
+/* Skill-Multiplikatoren: Mara (+50 % auf Check/Doku), Ben (+50 % auf Technik) */
+function xpFor(tag, base) {
+  const mara = state.char && state.char.id === "mara";
+  const ben = state.char && state.char.id === "ben";
+  const mult = (tag === "check" && mara) || (tag === "tech" && ben) ? 1.5 : 1;
+  const amount = Math.round(base * mult);
+  if (mult > 1) toast(`✨ Skill-Bonus ${state.char.skills[0].name}: +${amount - base} XP`);
+  addXp(amount);
+}
+
 function registerDoc(type, payload) {
   if (!state.docs.find((d) => d.type === type)) {
     if (state.company) payload.company = state.company.name;
@@ -155,7 +184,8 @@ function renderCharSelect() {
   CHARACTERS.forEach((c) => {
     const card = document.createElement("div");
     card.className = "char-card";
-    card.innerHTML = `<div class="card-emoji">${c.emoji}</div><h3>${c.name}</h3><p>${c.desc}</p><p><strong>${c.bonus}</strong></p>`;
+    card.innerHTML = `<img class="char-img" src="${c.art}" alt="${c.name}"><h3>${c.emoji} ${c.name}</h3><p>${c.desc}</p>`
+      + c.skills.map((s) => `<p><strong>✨ ${s.name}:</strong> ${s.desc}</p>`).join("");
     card.addEventListener("click", () => {
       state.char = c;
       show("screen-scope");
@@ -470,7 +500,7 @@ const CONTENT = {
           }],
         });
         state.flags.visitor = true;
-        addXp(60);
+        xpFor("check", 60);
         toast("🎒 Action-Item erhalten: Besucher-Badge-System");
         done(content);
       },
@@ -565,7 +595,7 @@ const CONTENT = {
         },
       },
     ];
-    if (state.char.id === "praktiker") {
+    if (state.char.id === "mara") {
       opts.push({
         label: "🤝 'Sie kennen mich – ich kenne jede Abteilung. Lassen Sie mich das pragmatisch angehen.'",
         action: () => {
@@ -631,7 +661,7 @@ const CONTENT = {
         dialogue(content, "🧑‍💼 HR-Leitung", "Sehr gut. Ich kommuniziere die Richtlinie an alle Mitarbeitenden. Das Dokument liegt in Ihrem Dokumente-Menü.");
         registerDoc("policy", { rules: chosen, approvedBy: "Geschäftsführung", author: state.char.name });
         state.flags.hr = true;
-        addXp(75);
+        xpFor("check", 75);
         done(content, "Nächster Schritt bei HR: Rollen & Verantwortlichkeiten klären!");
       },
     }]);
@@ -683,7 +713,7 @@ const CONTENT = {
         registerDoc("roles", { roles: checked.map((id) => ({ name: names[id], description: desc[id] })) });
         dialogue(content, "🧑‍💼 HR-Leitung", "Rollenkonzept dokumentiert. Ordnen Sie die Rollen jetzt am Organigramm im Flur konkreten Aufgaben zu – daraus wird die RACI-Matrix.");
         state.flags.roles = true;
-        addXp(75);
+        xpFor("check", 75);
         done(content, "Weiter am Organigramm (im Flur): Rollen zuweisen → RACI-Matrix.");
       },
     }]);
@@ -751,7 +781,7 @@ const CONTENT = {
         dialogue(content, "🧭 Organigramm", "RACI-Matrix steht – jede Aufgabe hat eine accountable Rolle. Mit dieser Basis kann die IT die rollenbasierte Zugriffsrichtlinie erstellen. Und der Technik-Workshop wartet auf Ihre Action-Items (2. OG)!");
         registerDoc("raci", { roles: roleCols, tasks: tasksOut.map((t) => ({ name: t.name, raci: t.raci })) });
         state.flags.raci = true;
-        addXp(90);
+        xpFor("check", 90);
         done(content, "Weiter: bei der IT die Zugriffsrichtlinie erstellen (im IT-Dialog wählen).");
       },
     }]);
@@ -788,12 +818,12 @@ const CONTENT = {
           ],
         },
       ];
-      let score = 0, idx = 0;
+      let score = 0, idx = 0, jokerUsed = false;
       const askQ = () => {
         if (idx >= quiz.length) {
           if (score >= 2) {
             dialogue(content, "🖥️ IT-Leitung", `Stark! ${score}/3. Sie haben mein Vertrauen – die Lieferantenliste bekommen Sie vom Einkauf, die SoA-Ablage steht im Flur.`);
-            addXp(state.char.id === "ciso" ? 120 : 60);
+            xpFor("check", 60);
             state.flags.it = true;
             toast("🎒 Action-Items erhalten: WLAN-Segmentierung, 2FA, Schwachstellen-Management");
             done(content);
@@ -809,7 +839,15 @@ const CONTENT = {
         choices(content, item.answers.map(([text, correct]) => ({
           label: text,
           action: () => {
-            if (correct) { score++; toast("Richtig!"); } else toast("Leider falsch.", true);
+            if (correct) {
+              score++; toast("Richtig!");
+            } else if (state.char.id === "ben" && !jokerUsed) {
+              jokerUsed = true;
+              score++;
+              toast("✨ Skill 'Analytisch': Ein Fehler wird verziehen und als richtig gewertet.");
+            } else {
+              toast("Leider falsch.", true);
+            }
             idx++;
             askQ();
           },
@@ -837,7 +875,7 @@ const CONTENT = {
         dialogue(content, "🖥️ IT-Leitung", "Zugriffsrichtlinie erstellt – rollenbasiert nach Ihrer RACI-Matrix. Damit sind die Voraussetzungen da, um im Technik-Workshop die WLAN-Segmentierung zu verbauen!");
         registerDoc("access", { rules, wlanNote: "Die technische Umsetzung der Netzsegmentierung erfolgt über die Action-Items im Technik-Workshop (2. OG)." });
         state.flags.access = true;
-        addXp(90);
+        xpFor("check", 90);
         done(content, "Weiter: Technik-Workshop (2. OG) – Action-Items verbauen!");
       },
     };
@@ -909,7 +947,12 @@ const CONTENT = {
           ], measures: ALL_ITEMS.filter((i) => state.deployed[i.id]).map((i) => `${i.emoji} ${i.name}`) });
           state.flags.kpi = true;
           addXp(100);
-          dialogue(content, "🏁 Geschäftsführung", "Stark! Das ISMS-Grundgerüst steht: Richtlinie, SoA, Lieferantenbogen, physische Checks, BIA und ein KPI-Report mit echten Zahlen. Sie sind befördert – Level 1 geschafft!");
+          dialogue(content, "🏁 Geschäftsführung", "Stark! Das ISMS-Grundgerüst steht: Richtlinie, SoA, RACI, Zugriffsrichtlinie, Lieferantenbogen, physische Checks, BIA und ein KPI-Report mit echten Zahlen. Hier Ihr Zertifikat – Level 1 geschafft!");
+          const reward = document.createElement("img");
+          reward.src = "assets/certificate.png";
+          reward.className = "reward-img";
+          reward.alt = "ISMS-Zertifikat";
+          content.appendChild(reward);
           done(content);
         },
       },
@@ -951,7 +994,7 @@ const CONTENT = {
           assessment: "bewertet im ISMS-Prozess",
         });
         state.flags.supplier = true;
-        addXp(state.char.id === "auditorin" ? 150 : 75);
+        xpFor("check", 75);
         toast("🎒 Action-Item erhalten: AV-Vertrags-Vorlage");
         done(content);
       },
@@ -1016,7 +1059,7 @@ const CONTENT = {
           sizeLabel: SIZES[c.size].label,
         });
         state.flags.soa = true;
-        addXp(state.char.id === "auditorin" ? 150 : 75);
+        xpFor("check", 75);
         done(content);
       },
     }]);
@@ -1066,7 +1109,7 @@ const CONTENT = {
         dialogue(content, "🧯 Serverraum-Checkpunkt", "Alle Maßnahmen dokumentiert. Der Raum ist jetzt physisch auf ISMS-Niveau – Checklist als Dokument abrufbar.");
         registerDoc("physical", { checks: checked.map((id) => texts[id]) });
         state.flags.physical = true;
-        addXp(state.char.id === "auditorin" ? 150 : 75);
+        xpFor("tech", 75);
         toast("🎒 Action-Item erhalten: Notfallhandbuch-Vorlage");
         done(content);
       },
@@ -1102,7 +1145,7 @@ const CONTENT = {
         btn.textContent = "🔧 Verbauen";
         btn.addEventListener("click", () => {
           state.deployed[item.id] = true;
-          addXp(40);
+          xpFor("tech", 40);
           toast(`🔧 Maßnahme umgesetzt: ${item.name} (+40 XP)`);
           const cl = card.className.replace(/ missing|/, "");
           card.className = cl + " deployed";
@@ -1173,7 +1216,7 @@ const CONTENT = {
           : "Bewertung abgeschlossen – prüfen Sie, ob alle kritischen Prozesse korrekt eingestuft sind.");
         registerDoc("bia", { processes: data });
         state.flags.bia = true;
-        addXp(state.char.id === "auditorin" ? 150 : 75);
+        xpFor("check", 75);
         dialogue(content, "📈 Krisenstab-Leiterin", "Und jetzt: Kennzahlen und Vorfälle bei der IT erheben – tippen oder per Mail anfragen – und den KPI-Report erstellen.");
         done(content);
       },

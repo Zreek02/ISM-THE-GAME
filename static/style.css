@@ -34,6 +34,32 @@ h2 { margin-bottom: 12px; color: #58a6ff; }
 .hud-right span { margin-right: 14px; color: #8b949e; }
 #hud-xp { color: #d29922 !important; font-weight: 600; }
 
+.hero-banner {
+  width: min(380px, 90%);
+  image-rendering: pixelated;
+  display: block;
+  margin: 0 auto 20px;
+}
+.char-img {
+  width: 100%;
+  image-rendering: pixelated;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  background: #0d1117;
+}
+.docs-icons {
+  width: 100%;
+  image-rendering: pixelated;
+  margin-bottom: 12px;
+  border-radius: 8px;
+}
+.reward-img {
+  width: 70%;
+  display: block;
+  margin: 12px auto;
+  image-rendering: pixelated;
+}
+
 .btn {
   background: #238636; color: #fff; border: none; border-radius: 8px;
   padding: 12px 28px; font-size: 1.1rem; cursor: pointer; display: block; margin: 0 auto;
