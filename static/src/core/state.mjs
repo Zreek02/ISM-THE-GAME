@@ -95,6 +95,7 @@ export const DOC_DEFS = {
   bcm: { name: "BCM-Notfallplan (ISO 22301)", file: "BCM-Notfallplan.docx" },
   privacy: { name: "Datenschutz-Verarbeitungsübersicht", file: "Datenschutz-Verarbeitungsuebersicht.docx" },
   gap: { name: "Gap-Analyse (Ist-Soll)", file: "Gap-Analyse.docx" },
+  concept: { name: "Spielkonzept Multi-Account", file: "Spielkonzept-Multi-Account.docx" },
   audit: { name: "Interner Auditbericht", file: "Auditbericht.docx" },
   bia: { name: "Business Impact Analyse", file: "Business-Impact-Analyse.docx" },
   kpi: { name: "KPI-Report", file: "KPI-Report.docx" },
