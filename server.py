@@ -1,4 +1,5 @@
 import io
+import json
 import os
 
 from docx import Document
@@ -149,6 +150,33 @@ def _visitor_doc(payload):
     return doc
 
 
+def _soa_doc(payload):
+    doc = _base_doc("Statement of Applicability (SoA) – ISO/IEC 27001 Annex A", payload)
+    doc.add_heading("Scope des ISMS", level=1)
+    doc.add_paragraph(
+        payload.get("scopeStatement",
+                    "Das ISMS umfasst alle Prozesse, Systeme und Standorte laut Scope-Festlegung.")
+    )
+    doc.add_paragraph(f"Branche: {payload.get('industry', '–')}   Größe: {payload.get('sizeLabel', '–')}")
+    doc.add_heading("Kontrollen (Annex A)", level=1)
+    table = doc.add_table(rows=1, cols=3)
+    table.style = "Light Grid Accent 1"
+    headers = ["Kontrolle", "Anwendbarkeit", "Begründung"]
+    for i, header in enumerate(headers):
+        table.rows[0].cells[i].text = header
+    for control in payload.get("controls", []):
+        row = table.add_row().cells
+        row[0].text = control.get("name", "")
+        row[1].text = control.get("applicability", "")
+        row[2].text = control.get("justification", "")
+    doc.add_paragraph("")
+    doc.add_paragraph(
+        "Ausschlüsse sind mit Begründung dokumentiert. Die SoA ist bei Änderungen des "
+        "Scopes oder der Risikobewertung erneut zu prüfen (ISO/IEC 27001:2022, Kap. 6.1.3 d)."
+    )
+    return doc
+
+
 def _kpi_doc(payload):
     doc = _base_doc("KPI-Report Informationssicherheit", payload)
     doc.add_heading("Kennzahlen", level=1)
@@ -176,6 +204,7 @@ GENERATORS = {
     "physical": ("Physische-Sicherheits-Checkliste.docx", _physical_doc),
     "visitor": ("Besucher-Protokoll.docx", _visitor_doc),
     "bia": ("Business-Impact-Analyse.docx", _bia_doc),
+    "soa": ("Statement-of-Applicability.docx", _soa_doc),
     "kpi": ("KPI-Report.docx", _kpi_doc),
 }
 
@@ -229,10 +258,58 @@ def send_mail():
     })
 
 
+@app.route("/api/mail/ask", methods=["POST"])
+def ask_mail():
+    """Anfrage an die IT: KPI-/Incident-Zahlen werden als Mail-Antwort erzeugt."""
+    body = request.get_json(silent=True) or {}
+    size = body.get("size", "mittel")
+    data = {
+        "klein": {"schulung": "72 %", "incidents": 2, "incidentsClosed": 2, "suppliers": "5 von 12"},
+        "mittel": {"schulung": "78 %", "incidents": 3, "incidentsClosed": 2, "suppliers": "8 von 18"},
+        "gross": {"schulung": "84 %", "incidents": 5, "incidentsClosed": 4, "suppliers": "15 von 24"},
+    }.get(size, {"schulung": "78 %", "incidents": 3, "incidentsClosed": 2, "suppliers": "8 von 18"})
+    text = (
+        "Hallo ISM,\n\n"
+        f"hier die Kennzahlen des letzten Monats:\n"
+        f"- Schulungsteilnahme: {data['schulung']}\n"
+        f"- Gemeldete Vorfälle: {data['incidents']} (davon abgeschlossen: {data['incidentsClosed']})\n"
+        f"- Abgeschlossene Lieferantenbögen: {data['suppliers']}\n\n"
+        "Ein Vorfall war ein Phishing-Versuch (Mail mit Rechnungsanhang) – "
+        "gemeldet und bereinigt.\n\nViele Grüße, Ihre IT"
+    )
+    reply = {
+        "id": f"reply_{abs(hash(text))}",
+        "from": "it-leitung@" + (body.get("companySlug") or "muster-gmbh") + ".example",
+        "subject": "AW: Kennzahlen & Vorfälle des letzten Monats",
+        "text": text,
+        "values": data,
+    }
+    with open(os.path.join(DOCS_DIR, reply["id"] + ".json"), "w", encoding="utf-8") as handle:
+        json.dump(reply, handle, ensure_ascii=False)
+    return jsonify({"message": "Anfrage an die IT-Leitung gesendet. Die Antwort liegt in Ihrem Postfach.", "reply": reply})
+
+
+@app.route("/api/mail/replies", methods=["GET"])
+def mail_replies():
+    replies = []
+    for name in sorted(os.listdir(DOCS_DIR)):
+        if name.endswith(".json"):
+            with open(os.path.join(DOCS_DIR, name), encoding="utf-8") as handle:
+                replies.append(json.load(handle))
+    return jsonify({"replies": replies})
+
+
 @app.route("/api/mail/inbox", methods=["GET"])
 def inbox():
-    files = sorted(os.listdir(DOCS_DIR))
-    return jsonify({"messages": [{"attachment": name} for name in files if name.endswith(".docx")]})
+    messages = []
+    for name in sorted(os.listdir(DOCS_DIR)):
+        if name.endswith(".docx"):
+            messages.append({"attachment": name})
+        elif name.endswith(".json"):
+            with open(os.path.join(DOCS_DIR, name), encoding="utf-8") as handle:
+                r = json.load(handle)
+                messages.append({"from": r.get("from"), "subject": r.get("subject"), "text": r.get("text")})
+    return jsonify({"messages": messages})
 
 
 if __name__ == "__main__":

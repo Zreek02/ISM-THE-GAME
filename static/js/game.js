@@ -1,12 +1,15 @@
 /* ISM – THE GAME – Hauptlogik */
-const SAVE_KEY = "ism_save_v1";
+const SAVE_KEY = "ism_save_v2";
 const TILE_SIZE = 32;
 
 const state = {
   char: null,
+  company: null,
   xp: 0,
-  flags: { management: false, hr: false, it: false, supplier: false, physical: false, visitor: false, bia: false, kpi: false },
+  flags: { management: false, visitor: false, hr: false, it: false, supplier: false, soa: false, physical: false, bia: false, kpi: false },
   docs: [], // [{type, payload}]
+  localReplies: [], // Demo-Modus: simulierte Mail-Antworten
+  kpiData: null,
   map: "outside",
   px: 0,
   py: 0,
@@ -18,24 +21,52 @@ const CHARACTERS = [
   { id: "auditorin", emoji: "📊", name: "Kim – die Auditorin", desc: "Liebt Checklisten und Dokumentation. Strukturiert bis ins Detail.", bonus: "Bögen und Checklisten geben doppelte XP." },
 ];
 
+const SIZES = {
+  klein: { label: "Klein (< 50 MA)", kpiTargetSchulung: "80 %", scope: "ein Standort, alle Kernprozesse" },
+  mittel: { label: "Mittel (50–250 MA)", kpiTargetSchulung: "90 %", scope: "Hauptsitz und Außendienst" },
+  gross: { label: "Groß (> 250 MA)", kpiTargetSchulung: "95 %", scope: "alle Standorte inkl. Tochtergesellschaften" },
+};
+
+const INDUSTRIES = {
+  fertigung: { label: "Fertigung / Produktion", extra: "Produktionsanlagen (OT) im Scope – Anlagensicherheit" },
+  software: { label: "Software / IT-Dienstleistung", extra: "Entwicklung und Cloud-Betrieb im Scope – SDLC & Cloud-Controls" },
+  gesundheit: { label: "Gesundheitswesen", extra: "Patientendaten im Scope – besondere Datenabtrennung" },
+};
+
+/* Annex-A-Kontrollen für die SoA; required: company => boolean */
+const SOA_CONTROLS = [
+  { key: "a51", name: "A.5.1 – Richtlinien für Informationssicherheit", required: () => true, always: true },
+  { key: "a59", name: "A.5.9 – Schutz von Vermögenswerten", required: () => true, always: true },
+  { key: "a63", name: "A.6.3 – Awareness & Schulungen", required: () => true, always: true },
+  { key: "a72", name: "A.7.1/A.7.2 – Physische Zutrittskontrolle", required: () => true, always: true },
+  { key: "a74", name: "A.7.4 – Überwachung von Umgebungen (Video)", required: () => false, always: false },
+  { key: "a88", name: "A.8.8 – Management technischer Schwachstellen", required: () => true, always: true },
+  { key: "a816", name: "A.8.16 – Datenlecks-Management", required: () => true, always: true },
+  { key: "a824", name: "A.8.24 – Einsatz von Kryptografie", required: () => true, always: true },
+  { key: "branch", name: "Branchenkontrolle (siehe Scope)", required: () => true, always: false, branch: true },
+  { key: "a524", name: "A.5.24–A.5.28 – Incident Management & Kommunikation", required: (c) => c.size !== "klein", always: false },
+];
+
 const DOC_DEFS = {
   policy: { name: "Informationssicherheits-Richtlinie", file: "Informationssicherheits-Richtlinie.docx" },
   supplier: { name: "Lieferantenbogen", file: "Lieferantenbogen.docx" },
   physical: { name: "Physische Sicherheits-Checkliste", file: "Physische-Sicherheits-Checkliste.docx" },
   visitor: { name: "Besucher-Protokoll", file: "Besucher-Protokoll.docx" },
+  soa: { name: "Statement of Applicability", file: "Statement-of-Applicability.docx" },
   bia: { name: "Business Impact Analyse", file: "Business-Impact-Analyse.docx" },
   kpi: { name: "KPI-Report", file: "KPI-Report.docx" },
 };
 
 const $ = (id) => document.getElementById(id);
-const screens = ["screen-title", "screen-char", "screen-game", "screen-docs", "screen-inbox"];
+const screens = ["screen-title", "screen-char", "screen-scope", "screen-game", "screen-docs", "screen-inbox"];
 let currentScreen = "screen-title";
+let backendOnline = null; // null = unbekannt, true/false nach Check
 
 function show(screenId) {
   screens.forEach((s) => $(s).classList.add("hidden"));
   $(screenId).classList.remove("hidden");
   currentScreen = screenId;
-  $("hud").classList.toggle("hidden", screenId === "screen-title" || screenId === "screen-char");
+  $("hud").classList.toggle("hidden", screenId === "screen-title" || screenId === "screen-char" || screenId === "screen-scope");
   if (screenId === "screen-game") renderQuestLog();
 }
 
@@ -56,26 +87,35 @@ function addXp(amount) {
 
 function registerDoc(type, payload) {
   if (!state.docs.find((d) => d.type === type)) {
+    if (state.company) payload.company = state.company.name;
     state.docs.push({ type, payload });
     toast(`📄 Neues Dokument erstellt: ${DOC_DEFS[type].name}`);
     save();
   }
 }
 
+function updateDoc(type, payload) {
+  const doc = state.docs.find((d) => d.type === type);
+  if (doc) {
+    Object.assign(doc.payload, payload);
+  } else if (state.company) {
+    payload.company = state.company.name;
+    state.docs.push({ type, payload });
+  }
+  save();
+}
+
 /* ---------------- Save / Load ---------------- */
 function save() {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({
-      char: state.char, xp: state.xp, flags: state.flags, docs: state.docs,
-      map: state.map, px: state.px, py: state.py,
-    }));
+    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
   } catch (e) { /* localStorage evtl. nicht verfügbar */ }
 }
 function loadSave() {
   try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; }
 }
 
-/* ---------------- Titel & Charakterwahl ---------------- */
+/* ---------------- Titel, Charakter, Scope ---------------- */
 $("btn-start").addEventListener("click", () => {
   if (loadSave() && !confirm("Es existiert ein Spielstand. Wirklich neu starten?")) return;
   renderCharSelect();
@@ -84,11 +124,12 @@ $("btn-start").addEventListener("click", () => {
 $("btn-continue").addEventListener("click", () => {
   const s = loadSave();
   if (!s) return;
-  state.char = s.char; state.xp = s.xp || 0; state.flags = s.flags; state.docs = s.docs || [];
-  startGame(s.map, s.px, s.py);
+  Object.assign(state, s);
+  startGame(state.map, state.px, state.py);
 });
 
-if (loadSave() && loadSave().char) $("btn-continue").style.display = "";
+const existing = loadSave();
+if (existing && existing.char) $("btn-continue").style.display = "";
 
 function renderCharSelect() {
   const list = $("char-list");
@@ -97,25 +138,33 @@ function renderCharSelect() {
     const card = document.createElement("div");
     card.className = "char-card";
     card.innerHTML = `<div class="card-emoji">${c.emoji}</div><h3>${c.name}</h3><p>${c.desc}</p><p><strong>${c.bonus}</strong></p>`;
-    card.addEventListener("click", () => pickChar(c));
+    card.addEventListener("click", () => {
+      state.char = c;
+      show("screen-scope");
+    });
     list.appendChild(card);
   });
 }
 
-function pickChar(c) {
-  state.char = c;
+$("btn-scope-confirm").addEventListener("click", () => {
+  const name = $("company-name").value.trim() || "Muster GmbH";
+  const industry = $("company-industry").value;
+  const size = $("company-size").value;
+  state.company = { name, industry, size };
   state.xp = 0;
-  state.flags = { management: false, hr: false, it: false, supplier: false, physical: false, visitor: false, bia: false, kpi: false };
+  state.flags = { management: false, visitor: false, hr: false, it: false, supplier: false, soa: false, physical: false, bia: false, kpi: false };
   state.docs = [];
+  state.localReplies = [];
+  state.kpiData = null;
+  toast(`Willkommen bei ${name}! Branche: ${INDUSTRIES[industry].label}, Größe: ${SIZES[size].label}`);
   const spawn = findSpawn("outside");
   startGame("outside", spawn.x, spawn.y);
-}
+});
 
 function findSpawn(mapId) {
   const map = world[mapId];
   for (let y = 0; y < map.h; y++) {
-    const row = map.rows[y];
-    const x = row.indexOf("@");
+    const x = map.rows[y].indexOf("@");
     if (x >= 0) return { x, y };
   }
   return { x: 1, y: 1 };
@@ -123,16 +172,39 @@ function findSpawn(mapId) {
 
 function startGame(mapId, px, py) {
   $("hud-name").textContent = state.char.emoji + " " + state.char.name.split(" – ")[0];
-  $("hud-role").textContent = "Integrated Security Manager/in";
+  $("hud-role").textContent = `ISM bei ${state.company.name}`;
   $("hud-xp").textContent = `XP: ${state.xp}`;
   show("screen-game");
-  if (typeof px === "number" && typeof py === "number") {
-    setMap(mapId, px * TILE_SIZE + TILE_SIZE / 2, py * TILE_SIZE + TILE_SIZE / 2);
+  const map = world[mapId];
+  if (typeof px === "number" && typeof py === "number" && px > map.w * TILE_SIZE) {
+    setMap(mapId, px, py);
   } else {
-    const map = world[mapId];
     setMap(mapId, px, py, true);
   }
+  checkBackend();
   save();
+}
+
+/* ---------------- Backend / Demo-Modus ---------------- */
+async function checkBackend() {
+  if (backendOnline !== null) return backendOnline;
+  try {
+    const resp = await fetch("/api/mail/inbox");
+    backendOnline = resp.ok;
+  } catch (e) {
+    backendOnline = false;
+  }
+  if (!backendOnline) toast("Demo-Modus: ohne Backend sind Downloads und Mail simuliert.", true);
+  return backendOnline;
+}
+
+function demoKpiReply() {
+  return {
+    from: `it-leitung@${(state.company.name || "muster").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.example`,
+    subject: "AW: Kennzahlen & Vorfälle des letzten Monats (Demo)",
+    text: "Demo-Antwort der IT mit Kennzahlen des letzten Monats.",
+    values: { schulung: "78 %", incidents: 3, incidentsClosed: 2, suppliers: "8 von 18" },
+  };
 }
 
 /* ---------------- Bewegung & Rendering ---------------- */
@@ -354,7 +426,7 @@ const CONTENT = {
       dialogue(content, "🛎️ Empfang", "Alle heutigen Besucher sind protokolliert und begleitet. Danke!");
       return;
     }
-    dialogue(content, "🛎️ Empfang", "Guten Morgen! Vorhin kam ein Techniker, der 'nur kurz zum Serverraum' wollte – ohne Termin. Wir brauchen ein Besucher-Protokoll. Nehmen Sie die Daten auf:");
+    dialogue(content, "🛎️ Empfang", `Willkommen bei ${state.company.name}! Vorhin kam ein Techniker, der 'nur kurz zum Serverraum' wollte – ohne Termin. Wir brauchen ein Besucher-Protokoll. Nehmen Sie die Daten auf:`);
     const form = document.createElement("div");
     form.innerHTML = `
       <div class="form-row"><input id="vis-name" placeholder="Name des Besuchers" value="Techniker, T. Netter"></div>
@@ -412,7 +484,7 @@ const CONTENT = {
   /* --- Außenbereich: Aktenschredder / Dumpster Diving --- */
   dumpster(content) {
     if (state.flags.dumpster) {
-      dialogue(content, "🗑️ Mülltonne", "Keine Akten mehr auffindbar. Der Ayurveda ist gewahrt.");
+      dialogue(content, "🗑️ Mülltonne", "Keine Akten mehr auffindbar. Der Datenschutz ist gewahrt.");
       return;
     }
     dialogue(content, "🗑️ Mülltonne (Papier)", "Sie öffnen die Tonne am Firmenrand: Kundendaten, Gehaltslisten und ein Organigramm – ungeschreddert. Was tun?");
@@ -439,16 +511,25 @@ const CONTENT = {
   /* --- Management --- */
   management(content) {
     if (state.flags.management) {
-      dialogue(content, "👔 Geschäftsführung", "Die Freigabe ist erteilt. Viel Erfolg beim ISMS-Aufbau!");
+      dialogue(content, "👔 Geschäftsführung", "Die Freigabe ist erteilt. Vergessen Sie nicht: Scope und SoA sind das Fundament des ISMS.");
       return;
     }
-    dialogue(content, "👔 Geschäftsführung", "Was kann ich für Sie tun? Wir haben wenig Zeit – die Versicherung fragt nach unserem Sicherheitsniveau.");
+    dialogue(content, "👔 Geschäftsführung", `Was kann ich für Sie tun? Bei ${state.company.name} fragt die Versicherung nach unserem Sicherheitsniveau – und nach dem Scope.`);
     const opts = [
       {
         label: "🗂️ 'Wir brauchen ein ISMS nach ISO 27001 – das senkt unser Risiko und unsere Versicherungsprämie.'",
         action: () => {
-          dialogue(content, "👔 Geschäftsführung", "Risiko und Prämie klingt gut. Sie haben meine Freigabe und ein Budget. Fangen Sie bei HR an!");
+          dialogue(content, "👔 Geschäftsführung", "Risiko und Prämie klingt gut. Freigabe erteilt – und definieren Sie den Scope sauber. Fangen Sie beim Empfang und HR an!");
           addXp(50);
+          state.flags.management = true;
+          done(content);
+        },
+      },
+      {
+        label: `📍 'Unser Scope: ${SIZES[state.company.size].scope}. ${INDUSTRIES[state.company.industry].extra}.'`,
+        action: () => {
+          dialogue(content, "👔 Geschäftsführung", `Guter Scope! ${SIZES[state.company.size].label} – damit kenne ich unsere Erwartungen. Freigabe erteilt.`);
+          addXp(60);
           state.flags.management = true;
           done(content);
         },
@@ -456,7 +537,7 @@ const CONTENT = {
       {
         label: "⚠️ 'Hacker! Wir werden sonst jederzeit attackiert!'",
         action: () => {
-          dialogue(content, "👔 Geschäftsführung", "Panik hilft nicht. Kommen Sie wieder mit Zahlen und Risiken.");
+          dialogue(content, "👔 Geschäftsführung", "Panik hilft nicht. Kommen Sie wieder mit Zahlen, Risiken und einem Scope.");
           addXp(10);
         },
       },
@@ -465,7 +546,7 @@ const CONTENT = {
       opts.push({
         label: "🤝 'Sie kennen mich – ich kenne jede Abteilung. Lassen Sie mich das pragmatisch angehen.'",
         action: () => {
-          dialogue(content, "👔 Geschäftsführung", "Das glaube ich Ihnen. Freigabe erteilt – los geht's bei HR!");
+          dialogue(content, "👔 Geschäftsführung", "Das glaube ich Ihnen. Freigabe erteilt – los geht's beim Empfang und bei HR!");
           addXp(50);
           state.flags.management = true;
           done(content);
@@ -532,77 +613,150 @@ const CONTENT = {
     }]);
   },
 
-  /* --- IT: ISO-27001-Quiz --- */
+  /* --- IT: Quiz + Kennzahlen & Vorfälle --- */
   it(content) {
     if (gated(content, "hr", "Die IT will erst eine kommunizierte Richtlinie sehen.")) return;
-    if (state.flags.it) {
-      dialogue(content, "🖥️ IT-Leitung", "Wir arbeiten nach den ISO-27001-Maßnahmen. Beim Einkauf bekommen Sie die Lieferantenliste.");
+    if (!state.flags.it) {
+      dialogue(content, "🖥️ IT-Leitung", "Bevor ich Ihnen meine Systeme und Lieferanten offenlege, beweisen Sie mir Ihr ISO-27001-Wissen. Drei Fragen:");
+      const quiz = [
+        {
+          q: "1) Was ist das oberste Ziel eines ISMS nach ISO/IEC 27001?",
+          answers: [
+            ["Die Vertraulichkeit, Integrität und Verfügbarkeit von Informationen zu schützen.", true],
+            ["Mitarbeitende zu überwachen.", false],
+            ["Software-Lizenzen zu sparen.", false],
+          ],
+        },
+        {
+          q: "2) Welche Reihenfolge entspricht dem ISMS-Prozess?",
+          answers: [
+            ["Risikobewertung → Risikobehandlung → Maßnahmen → Wirksamkeitsprüfung.", true],
+            ["Maßnahmen kaufen → hoffen → Audit.", false],
+            ["Passwort ändern → fertig.", false],
+          ],
+        },
+        {
+          q: "3) Was gehört zu einem verpflichtenden Lieferantencheck?",
+          answers: [
+            ["Verträge, Datenschutz (AVV) und Sicherheitsmaßnahmen des Lieferanten prüfen.", true],
+            ["Nur den günstigsten Preis vergleichen.", false],
+            ["Gar nichts – Vertrauen reicht.", false],
+          ],
+        },
+      ];
+      let score = 0, idx = 0;
+      const askQ = () => {
+        if (idx >= quiz.length) {
+          if (score >= 2) {
+            dialogue(content, "🖥️ IT-Leitung", `Stark! ${score}/3. Sie haben mein Vertrauen – die Lieferantenliste bekommen Sie vom Einkauf, die SoA-Ablage steht im Flur.`);
+            addXp(state.char.id === "ciso" ? 120 : 60);
+            state.flags.it = true;
+            done(content);
+          } else {
+            dialogue(content, "🖥️ IT-Leitung", `Nur ${score}/3. Üben Sie die ISO-27001-Grundlagen und kommen Sie wieder.`);
+            score = 0; idx = 0;
+            choices(content, [{ label: "🔁 Nochmal probieren", action: askQ }]);
+          }
+          return;
+        }
+        const item = quiz[idx];
+        dialogue(content, "🖥️ IT-Leitung", item.q);
+        choices(content, item.answers.map(([text, correct]) => ({
+          label: text,
+          action: () => {
+            if (correct) { score++; toast("Richtig!"); } else toast("Leider falsch.", true);
+            idx++;
+            askQ();
+          },
+        })));
+      };
+      askQ();
       return;
     }
-    dialogue(content, "🖥️ IT-Leitung", "Bevor ich Ihnen meine Systeme und Lieferanten offenlege, beweisen Sie mir Ihr ISO-27001-Wissen. Drei Fragen:");
-    const quiz = [
+    /* Quiz bestanden: Menü mit Kennzahlen & Vorfällen */
+    dialogue(content, "🖥️ IT-Leitung", "Was brauchen Sie? Für den KPI-Report und die Vorfallstatistik haben Sie zwei Wege: Sie tippen die Zahlen selbst ein – oder Sie fragen mich per Mail, dann schicke ich Ihnen die aktuelle Auswertung ins Postfach.");
+    const form = document.createElement("div");
+    form.innerHTML = `
+      <div class="form-row"><input id="kpi-schulung" placeholder="Schulungsteilnahme (z. B. 78 %)"></div>
+      <div class="form-row"><input id="kpi-incidents" placeholder="Gemeldete Vorfälle (Anzahl)"></div>
+      <div class="form-row"><input id="kpi-suppliers" placeholder="Abgeschlossene Lieferantenbögen (z. B. 8 von 18)"></div>`;
+    content.appendChild(form);
+    choices(content, [
       {
-        q: "1) Was ist das oberste Ziel eines ISMS nach ISO/IEC 27001?",
-        answers: [
-          ["Die Vertraulichkeit, Integrität und Verfügbarkeit von Informationen zu schützen.", true],
-          ["Mitarbeitende zu überwachen.", false],
-          ["Software-Lizenzen zu sparen.", false],
-        ],
-      },
-      {
-        q: "2) Welche Reihenfolge entspricht dem ISMS-Prozess?",
-        answers: [
-          ["Risikobewertung → Risikobehandlung → Maßnahmen → Wirksamkeitsprüfung.", true],
-          ["Maßnahmen kaufen → hoffen → Audit.", false],
-          ["Passwort ändern → fertig.", false],
-        ],
-      },
-      {
-        q: "3) Was gehört zu einem verpflichtenden Lieferantencheck?",
-        answers: [
-          ["Verträge, Datenschutz (AVV) und Sicherheitsmaßnahmen des Lieferanten prüfen.", true],
-          ["Nur den günstigsten Preis vergleichen.", false],
-          ["Gar nichts – Vertrauen reicht.", false],
-        ],
-      },
-    ];
-    let score = 0, idx = 0;
-    const askQ = () => {
-      if (idx >= quiz.length) {
-        if (score >= 2) {
-          dialogue(content, "🖥️ IT-Leitung", `Stark! ${score}/3. Sie haben mein Vertrauen – die Lieferantenliste bekommen Sie vom Einkauf oben.`);
-          addXp(state.char.id === "ciso" ? 120 : 60);
-          state.flags.it = true;
-          done(content);
-        } else {
-          dialogue(content, "🖥️ IT-Leitung", `Nur ${score}/3. Üben Sie die ISO-27001-Grundlagen und kommen Sie wieder.`);
-          score = 0; idx = 0;
-          choices(content, [{ label: "🔁 Nochmal probieren", action: askQ }]);
-        }
-        return;
-      }
-      const item = quiz[idx];
-      dialogue(content, "🖥️ IT-Leitung", item.q);
-      choices(content, item.answers.map(([text, correct]) => ({
-        label: text,
-        action: () => {
-          if (correct) { score++; toast("Richtig!"); } else toast("Leider falsch.", true);
-          idx++;
-          askQ();
+        label: "✉️ Per Mail bei der IT anfragen (Antwort kommt ins Postfach)",
+        action: async () => {
+          let reply;
+          try {
+            const resp = await fetch("/api/mail/ask", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ size: state.company.size, companySlug: state.company.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") }),
+            });
+            if (!resp.ok) throw new Error();
+            const data = await resp.json();
+            reply = data.reply;
+          } catch (e) {
+            reply = demoKpiReply();
+            state.localReplies.push(reply);
+            save();
+          }
+          toast(`Anfrage gesendet – Antwort von ${reply.from} liegt im Postfach (✉️ im HUD).`);
+          dialogue(content, "🖥️ IT-Leitung", "Anfrage ist raus. Sobald die Antwort im Postfach liegt, können Sie sie mit '📥 Antwort übernehmen' direkt eintragen.");
         },
-      })));
-    };
-    askQ();
+      },
+      {
+        label: "📥 Antwort aus dem Postfach übernehmen",
+        action: async () => {
+          let values = null;
+          if (backendOnline !== false) {
+            try {
+              const resp = await fetch("/api/mail/replies");
+              const data = await resp.json();
+              if (data.replies.length) values = data.replies[data.replies.length - 1].values;
+            } catch (e) { /* fällt auf Demo zurück */ }
+          }
+          if (!values && state.localReplies.length) values = state.localReplies[state.localReplies.length - 1].values;
+          if (!values) { toast("Noch keine Antwort da. Fragen Sie zuerst per Mail an – oder tippen Sie selbst.", true); return; }
+          $("kpi-schulung").value = values.schulung;
+          $("kpi-incidents").value = String(values.incidents);
+          $("kpi-suppliers").value = values.suppliers;
+          state.kpiData = values;
+          toast("Werte aus der IT-Antwort übernommen.");
+          save();
+        },
+      },
+      {
+        label: "📊 KPI-Report mit den eingetragenen Werten erstellen",
+        action: () => {
+          if (gated(content, "bia", "Der KPI-Report braucht erst die abgeschlossene BIA (Krisenstab).")) return;
+          const schulung = $("kpi-schulung").value.trim();
+          const incidents = $("kpi-incidents").value.trim();
+          const suppliers = $("kpi-suppliers").value.trim();
+          if (!schulung || !incidents || !suppliers) { toast("Bitte alle drei Kennzahlen eintragen (selbst oder per Mail).", true); return; }
+          updateDoc("kpi", { kpis: [
+            { name: "Schulungsteilnahme", target: SIZES[state.company.size].kpiTargetSchulung, actual: schulung },
+            { name: "Gemeldete Vorfälle (letzter Monat)", target: "alle gemeldet & dokumentiert", actual: incidents },
+            { name: "Abgeschlossene Lieferantenbögen", target: "100 %", actual: suppliers },
+            { name: "Besucher-Protokolle vollständig", target: "100 %", actual: state.flags.visitor ? "ja" : "nein" },
+            { name: "Physische Checks Serverraum", target: "100 %", actual: state.flags.physical ? "ja" : "nein" },
+          ]});
+          state.flags.kpi = true;
+          addXp(100);
+          dialogue(content, "🏁 Geschäftsführung", "Stark! Das ISMS-Grundgerüst steht: Richtlinie, SoA, Lieferantenbogen, physische Checks, BIA und ein KPI-Report mit echten Zahlen. Sie sind befördert – Level 1 geschafft!");
+          done(content);
+        },
+      },
+    ]);
   },
 
   /* --- Einkauf: Lieferantenbogen --- */
   suppliers(content) {
     if (gated(content, "it", "Der Einkauf wartet auf das Okay der IT.")) return;
     if (state.flags.supplier) {
-      dialogue(content, "📦 Einkaufsleitung", "Der Lieferantenbogen liegt in Ihren Dokumenten. Weiter geht's mit der physischen Sicherheitsprüfung.");
+      dialogue(content, "📦 Einkaufsleitung", "Der Lieferantenbogen liegt in Ihren Dokumenten. Weiter geht's mit der SoA und der physischen Sicherheitsprüfung.");
       return;
     }
-    dialogue(content, "📦 Einkaufsleitung", "Wir haben viele Lieferanten. Nehmen Sie den wichtigsten auf: 'CloudHost AG' – die hosten unser ERP. Füllen Sie den Prüfbogen aus:");
+    dialogue(content, "📦 Einkaufsleitung", `Wir haben viele Lieferanten. Nehmen Sie den wichtigsten auf: 'CloudHost AG' – die hosten unser ERP bei ${state.company.name}. Füllen Sie den Prüfbogen aus:`);
     const form = document.createElement("div");
     form.innerHTML = `
       <div class="form-row"><input id="sup-category" placeholder="Kategorie (z. B. Cloud-Hosting)" value="Cloud-Hosting"></div>
@@ -620,7 +774,7 @@ const CONTENT = {
       action: () => {
         const checked = form.querySelectorAll("input[data-c]:checked").length;
         if (checked < 2) { toast("Mindestens 2 Prüfpunkte müssen bestätigt sein.", true); return; }
-        dialogue(content, "📦 Einkaufsleitung", "Bogen dokumentiert. Und jetzt schauen Sie sich den Serverraum an – da war ja dieser 'Techniker' …");
+        dialogue(content, "📦 Einkaufsleitung", "Bogen dokumentiert. Und jetzt die SoA-Ablage im Flur – und der Serverraum wartet auch.");
         registerDoc("supplier", {
           supplier: "CloudHost AG",
           category: $("sup-category").value,
@@ -630,6 +784,70 @@ const CONTENT = {
           assessment: "bewertet im ISMS-Prozess",
         });
         state.flags.supplier = true;
+        addXp(state.char.id === "auditorin" ? 150 : 75);
+        done(content);
+      },
+    }]);
+  },
+
+  /* --- SoA (ISMS-Ablage) --- */
+  soa(content) {
+    if (gated(content, "it", "Die SoA-Ablage schließen Sie auf, sobald die IT hinter Ihnen steht.")) return;
+    if (state.flags.soa) {
+      dialogue(content, "🗂️ ISMS-Ablage", "Ihre Statement of Applicability liegt in den Dokumenten. Bei Scope-Änderungen erneut prüfen!");
+      return;
+    }
+    const c = state.company;
+    dialogue(content, "🗂️ ISMS-Ablage", `Statement of Applicability für ${c.name} – Scope: ${SIZES[c.size].scope}. ${INDUSTRIES[c.industry].extra}. Entscheiden Sie je Annex-A-Kontrolle: anwendbar oder mit Begründung ausgeschlossen.`);
+    const box = document.createElement("div");
+    box.className = "checklist";
+    const rows = [];
+    SOA_CONTROLS.forEach((ctrl) => {
+      let name = ctrl.name;
+      if (ctrl.branch) {
+        name = {
+          fertigung: "OT-Kontrolle – Sichere Produktions-/Anlagensteuerung",
+          software: "A.8.25–A.8.31 – Sichere Entwicklung (SDLC) & Cloud-Controls",
+          gesundheit: "A.8.12 – Datenabtrennung / Zugriff auf Patientendaten",
+        }[c.industry];
+      }
+      const row = document.createElement("div");
+      row.className = "form-row";
+      row.innerHTML = `
+        <div style="flex:2;min-width:240px">${name}${ctrl.required(c) ? " <strong style='color:#f85149'>(pflicht)</strong>" : ""}</div>`;
+      const sel = document.createElement("select");
+      sel.dataset.key = ctrl.key;
+      sel.innerHTML = `
+        <option value="anwendbar">anwendbar</option>
+        <option value="ausgeschlossen-kein-bezug">nicht anwendbar – kein Bezug zum Scope</option>
+        <option value="ausgeschlossen-anders">nicht anwendbar – Risiko anders behandelt</option>`;
+      sel.style.flex = "1";
+      sel.style.minWidth = "180px";
+      row.appendChild(sel);
+      box.appendChild(row);
+      rows.push({ ctrl, name, sel });
+    });
+    content.appendChild(box);
+    choices(content, [{
+      label: "📤 SoA finalisieren",
+      action: () => {
+        const controls = [];
+        let invalid = false;
+        rows.forEach(({ ctrl, name, sel }) => {
+          const applicability = sel.value === "anwendbar" ? "anwendbar" : "nicht anwendbar";
+          const justification = sel.value === "anwendbar" ? "im Scope enthalten" : sel.value === "ausgeschlossen-kein-bezug" ? "kein Bezug zum definierten Scope" : "Risiko wird anderweitig behandelt";
+          if (ctrl.required(c) && sel.value !== "anwendbar") invalid = true;
+          controls.push({ name, applicability, justification });
+        });
+        if (invalid) { toast("Pflicht-Kontrollen für Ihren Scope müssen als 'anwendbar' gesetzt werden.", true); return; }
+        dialogue(content, "🗂️ ISMS-Ablage", "Die SoA ist dokumentiert – inklusive begründeter Ausschlüsse. Das Dokument liegt in Ihren Unterlagen. Ab zur physischen Prüfung in den Serverraum!");
+        registerDoc("soa", {
+          controls,
+          scopeStatement: `Das ISMS der ${c.name} umfasst: ${SIZES[c.size].scope}. ${INDUSTRIES[c.industry].extra}.`,
+          industry: INDUSTRIES[c.industry].label,
+          sizeLabel: SIZES[c.size].label,
+        });
+        state.flags.soa = true;
         addXp(state.char.id === "auditorin" ? 150 : 75);
         done(content);
       },
@@ -690,36 +908,25 @@ const CONTENT = {
   bia(content) {
     if (gated(content, "supplier", "Der Krisenstab wartet auf die Lieferanten- und Sicherheitsprüfung.")) return;
     if (state.flags.bia) {
-      dialogue(content, "📈 Krisenstab", "Die BIA ist abgeschlossen. Erstellen Sie jetzt den KPI-Report, dann ist das ISMS-Grundgerüst komplett.");
-      if (!state.flags.kpi) {
-        choices(content, [{
-          label: "📊 KPI-Report erstellen",
-          action: () => {
-            registerDoc("kpi", { kpis: [
-              { name: "Schulungsteilnahme", target: "95 %", actual: "initiierend" },
-              { name: "Gemeldete Vorfälle", target: "alle gemeldet", actual: "Meldeprozess aktiv" },
-              { name: "Abgeschlossene Lieferantenbögen", target: "100 %", actual: "1 von 12" },
-              { name: "Besucher-Protokolle vollständig", target: "100 %", actual: state.flags.visitor ? "ja" : "nein" },
-              { name: "Physische Checks Serverraum", target: "100 %", actual: state.flags.physical ? "ja" : "nein" },
-            ]});
-            state.flags.kpi = true;
-            addXp(100);
-            dialogue(content, "🏁 Geschäftsführung", "Stark! Das ISMS-Grundgerüst steht: Richtlinie, Lieferantenbogen, physische Checks, BIA und KPI-Report. Sie sind befördert – Level 1 geschafft!");
-            done(content);
-          },
-        }]);
-      }
+      dialogue(content, "📈 Krisenstab", "Die BIA ist abgeschlossen. Jetzt die Kennzahlen bei der IT abholen (eintippen oder per Mail anfragen) und den KPI-Report erstellen.");
       return;
     }
-    if (!state.flags.physical) {
-      dialogue(content, "📈 Krisenstab", "Für eine belastbare BIA brauche ich erst die physischen Checks im Serverraum. Die Tür stand zuletzt offen …");
+    if (!state.flags.physical || !state.flags.soa) {
+      const missing = [];
+      if (!state.flags.physical) missing.push("die physischen Checks im Serverraum");
+      if (!state.flags.soa) missing.push("die fertige Statement of Applicability (2. OG, Ablage)");
+      dialogue(content, "📈 Krisenstab", "Für eine belastbare BIA brauche ich erst " + missing.join(" und ") + ".");
       return;
     }
     dialogue(content, "📈 Krisenstab-Leiterin", "Für die Business Impact Analyse: Bewerten Sie unsere Kernprozesse nach Ausfallzeit (RTO) und Schaden.");
     const table = document.createElement("table");
     table.className = "bia";
     table.innerHTML = `<tr><th>Prozess</th><th>max. Ausfallzeit (RTO)</th><th>Schaden</th><th>Kritikalität 1–5</th></tr>`;
-    const processes = ["E-Mail-Kommunikation", "ERP-System", "Website", "Fertigungssteuerung"];
+    const processes = state.company.industry === "fertigung"
+      ? ["E-Mail-Kommunikation", "ERP-System", "Website", "Fertigungssteuerung"]
+      : state.company.industry === "gesundheit"
+        ? ["E-Mail-Kommunikation", "ERP-System", "Patientenakte (TIM)", "Telefonie/Notfall"]
+        : ["E-Mail-Kommunikation", "ERP-System", "Website/Shop", "Produktions-Deployment"];
     const rows = processes.map((name) => {
       const tr = document.createElement("tr");
       tr.innerHTML = `<td>${name}</td>
@@ -741,11 +948,12 @@ const CONTENT = {
         }));
         const highRisk = data.some((d) => d.criticality >= 4);
         dialogue(content, "📈 Krisenstab-Leiterin", highRisk
-          ? "Kritikalität ≥ 4 erkannt – das ERP benötigt Schutzmaßnahmen mit höchster Priorität. Gute Arbeit, die BIA ist dokumentiert."
+          ? "Kritikalität ≥ 4 erkannt – die Kernprozesse benötigen Schutzmaßnahmen mit höchster Priorität. Gute Arbeit, die BIA ist dokumentiert."
           : "Bewertung abgeschlossen – prüfen Sie, ob alle kritischen Prozesse korrekt eingestuft sind.");
         registerDoc("bia", { processes: data });
         state.flags.bia = true;
         addXp(state.char.id === "auditorin" ? 150 : 75);
+        dialogue(content, "📈 Krisenstab-Leiterin", "Und jetzt: Kennzahlen und Vorfälle bei der IT erheben – tippen oder per Mail anfragen – und den KPI-Report erstellen.");
         done(content);
       },
     }]);
@@ -761,9 +969,10 @@ function renderQuestLog() {
     ["hr", "🧑‍💼 Sicherheitsrichtlinie mit HR erstellen"],
     ["it", "🖥️ ISO-27001-Check in der IT bestehen"],
     ["supplier", "📦 Lieferantenbogen beim Einkauf erstellen"],
+    ["soa", "🗂️ Statement of Applicability (Ablage 2. OG) finalisieren"],
     ["physical", "🧯 Physische Checks im Serverraum abschließen"],
     ["bia", "📈 Business Impact Analyse abschließen"],
-    ["kpi", "📊 KPI-Report erstellen (Endgame)"],
+    ["kpi", "📊 KPI-Report mit IT-Kennzahlen & Vorfällen erstellen (IT)"],
   ];
   log.innerHTML = "<h3>📋 Questlog</h3>" + quests.map(
     ([f, text]) => `<li class="${state.flags[f] ? "done" : ""}">${text}</li>`
@@ -777,6 +986,14 @@ $("btn-docs-back").addEventListener("click", () => show("screen-game"));
 function renderDocs() {
   const list = $("doc-list");
   list.innerHTML = "";
+  checkBackend().then((online) => {
+    if (!online) {
+      const note = document.createElement("p");
+      note.className = "hint";
+      note.textContent = "Demo-Modus: Starte server.py (python server.py), um echte Word-Downloads und Mail-Versand zu nutzen.";
+      list.appendChild(note);
+    }
+  });
   Object.entries(DOC_DEFS).forEach(([type, def]) => {
     const owned = state.docs.find((d) => d.type === type);
     const card = document.createElement("div");
@@ -787,7 +1004,7 @@ function renderDocs() {
       actions.className = "doc-actions";
       const dl = document.createElement("button");
       dl.className = "btn-small";
-      dl.textContent = "⬇️ Download (.docx)";
+      dl.textContent = backendOnline === false ? "⬇️ Download (nur mit Backend)" : "⬇️ Download (.docx)";
       dl.addEventListener("click", () => downloadDoc(type));
       const mail = document.createElement("button");
       mail.className = "btn-small";
@@ -803,31 +1020,45 @@ function renderDocs() {
 
 async function downloadDoc(type) {
   const doc = state.docs.find((d) => d.type === type);
-  const resp = await fetch(`/api/documents/${type}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(doc.payload),
-  });
-  if (!resp.ok) { toast("Download fehlgeschlagen.", true); return; }
-  const blob = await resp.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = DOC_DEFS[type].file;
-  a.click();
-  URL.revokeObjectURL(url);
-  toast(`${DOC_DEFS[type].file} heruntergeladen.`);
+  if (!doc) return;
+  if (backendOnline === false) { toast("Demo-Modus: Downloads brauchen das Python-Backend (python server.py).", true); return; }
+  try {
+    const resp = await fetch(`/api/documents/${type}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(doc.payload),
+    });
+    if (!resp.ok) throw new Error();
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = DOC_DEFS[type].file;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast(`${DOC_DEFS[type].file} heruntergeladen.`);
+  } catch (e) {
+    backendOnline = false;
+    toast("Download fehlgeschlagen – läuft server.py? Sonst Demo-Modus aktiv.", true);
+  }
 }
 
 async function mailDoc(type) {
   const doc = state.docs.find((d) => d.type === type);
-  const resp = await fetch("/api/mail/send", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ docType: type, payload: doc.payload, recipient: "ism@muster-gmbh.example" }),
-  });
-  const data = await resp.json();
-  if (resp.ok) toast(data.message); else toast("Versand fehlgeschlagen.", true);
+  if (!doc) return;
+  if (backendOnline === false) { toast("Demo-Modus: Mail-Versand braucht das Python-Backend.", true); return; }
+  try {
+    const resp = await fetch("/api/mail/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ docType: type, payload: doc.payload, recipient: "ism@muster-gmbh.example" }),
+    });
+    const data = await resp.json();
+    if (resp.ok) toast(data.message); else toast("Versand fehlgeschlagen.", true);
+  } catch (e) {
+    backendOnline = false;
+    toast("Mail-Versand fehlgeschlagen – Demo-Modus aktiv.", true);
+  }
 }
 
 /* ---------------- Postfach ---------------- */
@@ -835,17 +1066,30 @@ $("btn-inbox").addEventListener("click", async () => {
   const list = $("inbox-list");
   list.innerHTML = "<p class='hint'>Lade …</p>";
   show("screen-inbox");
-  const resp = await fetch("/api/mail/inbox");
-  const data = await resp.json();
+  let messages = [];
+  try {
+    const resp = await fetch("/api/mail/inbox");
+    if (resp.ok) messages = (await resp.json()).messages;
+  } catch (e) { /* Demo-Modus */ }
+  if (backendOnline === false) {
+    messages = [
+      ...state.localReplies.map((r) => ({ from: r.from, subject: r.subject, text: r.text })),
+      ...messages,
+    ];
+  }
   list.innerHTML = "";
-  if (!data.messages.length) {
-    list.innerHTML = "<p class='hint'>Keine Mails. Sende dir ein Dokument über das Dokumente-Menü (✉️ Per Mail zusenden).</p>";
+  if (!messages.length) {
+    list.innerHTML = "<p class='hint'>Keine Mails. Frage bei der IT per Mail nach Kennzahlen oder sende dir ein Dokument über das Dokumente-Menü.</p>";
     return;
   }
-  data.messages.forEach((m) => {
+  messages.forEach((m) => {
     const item = document.createElement("div");
     item.className = "inbox-item";
-    item.innerHTML = `✉️ <strong>Von:</strong> ism@muster-gmbh.example &nbsp; <strong>Anhang:</strong> ${m.attachment}`;
+    if (m.attachment) {
+      item.innerHTML = `✉️ <strong>Von:</strong> ism@muster-gmbh.example &nbsp; <strong>Anhang:</strong> ${m.attachment}`;
+    } else {
+      item.innerHTML = `✉️ <strong>Von:</strong> ${m.from} &nbsp; <strong>Betreff:</strong> ${m.subject}<br><br>${(m.text || "").replace(/\n/g, "<br>")}`;
+    }
     list.appendChild(item);
   });
 });

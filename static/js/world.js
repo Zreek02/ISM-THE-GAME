@@ -33,6 +33,7 @@ const ENTITIES = {
   X: { emoji: "🕶️", label: "Unbekannte Person", action: "stranger", bg: "R" },
   Z: { emoji: "🗑️", label: "Mülltonne (Papier)", action: "dumpster", bg: "G" },
   Y: { emoji: "🧯", label: "Serverraum-Checkpunkt", action: "serverroom", bg: "." },
+  O: { emoji: "🗂️", label: "ISMS-Ablage – Statement of Applicability", action: "soa", bg: "C" },
 };
 
 /* Türkarten: char -> Zielkarte */
@@ -106,7 +107,7 @@ const MAPS = {
       "####################",
       "#I......#....E.....#",
       "#..B....#....B.....#",
-      "#.......#..........#",
+      "#.......#.....O....#",
       "#..PP...#....K.....#",
       "#.......#....B.....#",
       "#.......#..PP......#",

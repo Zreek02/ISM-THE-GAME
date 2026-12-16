@@ -18,7 +18,7 @@ Lieferanten-Checklisten und Business Impact Analysen bis zu echten, herunterladb
   (Sicherheitsrichtlinie, Lieferantenbogen, Physische Sicherheits-Checkliste, Besucher-Protokoll, BIA, KPI-Report)
   oder dir im simulierten Postfach zusenden lassen.
 
-## Setup
+## Setup (vollständige Version mit echten Word-Dokumenten)
 
 ```bash
 pip install -r requirements.txt
@@ -27,12 +27,42 @@ python server.py
 
 Dann im Browser öffnen: <http://localhost:8000>
 
+## Demo-Webversion
+
+Der komplette Frontend-Ordner `static/` läuft auch **ohne Backend** als kleine Demo:
+einfach `static/index.html` im Browser öffnen. Das Spiel ist voll spielbar; Downloads
+und Mail-Versand zeigen dann den Hinweis „Demo-Modus“.
+
+Über **GitHub Pages** wird die Demo automatisch veröffentlicht: Workflow `.github/workflows/pages.yml`
+deployt bei jedem Push auf `main` den aktuellen Stand. Aktiviere dafür einmalig
+*Settings → Pages → Source: GitHub Actions*.
+
+## Unternehmenskontext & Scope
+
+Bei Spielstart legst du **Firmenname, Branche (Fertigung, Software, Gesundheitswesen)
+und Größe (klein/mittel/groß)** fest. Der Scope wirkt sich aus auf:
+
+- die **Statement of Applicability**: je nach Branche/Größe werden andere Annex-A-Kontrollen
+  Pflicht (z. B. OT-Kontrolle bei Fertigung, Patientendaten im Gesundheitswesen,
+  Incident Management ab Mittelstand) – Ausschlüsse brauchen eine Begründung
+- die **Kernprozesse in der Business Impact Analyse** (branchenspezifisch)
+- die **KPI-Ziele** (Schulungsteilnahme 80/90/95 %)
+- Dialoge und generierte Dokumente (Firmenname überall enthalten)
+
+## KPIs & Vorfälle erheben
+
+Nach dem ISO-Quiz bietet die IT-Leitung zwei Wege für den KPI-Report:
+**selbst eintippen** oder **per Mail anfragen** – die Antwort mit Kennzahlen und
+Vorfällen des letzten Monats landet im simulierten Postfach und lässt sich
+mit einem Klick übernehmen.
+
 ## Struktur
 
 ```
 server.py          # Flask-Backend: statische Dateien + Dokumentgenerierung (python-docx)
 requirements.txt   # Python-Abhängigkeiten
 static/            # Frontend (HTML/CSS/JS): world.js (Karten/Tiles), game.js (Spiel-Logik)
+.github/workflows/ # CI: automatisches Demo-Deployment auf GitHub Pages
 ```
 
 ## Roadmap

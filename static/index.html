@@ -32,6 +32,27 @@
     <div id="char-list" class="card-list"></div>
   </section>
 
+  <section id="screen-scope" class="screen hidden">
+    <h2>Definiere dein Unternehmen</h2>
+    <p class="hint">Der Scope bestimmt Größe des ISMS, die anwendbaren Annex-A-Kontrollen (SoA) und die KPI-Ziele.</p>
+    <div id="scope-form">
+      <div class="form-row"><input id="company-name" placeholder="Firmenname" value="Muster GmbH"></div>
+      <div class="form-row">
+        <select id="company-industry">
+          <option value="fertigung">🏭 Fertigung / Produktion</option>
+          <option value="software">💻 Software / IT-Dienstleistung</option>
+          <option value="gesundheit">🏥 Gesundheitswesen</option>
+        </select>
+        <select id="company-size">
+          <option value="klein">🏢 Klein (&lt; 50 Mitarbeitende)</option>
+          <option value="mittel" selected>🏬 Mittel (50–250 Mitarbeitende)</option>
+          <option value="gross">🏙️ Groß (&gt; 250 Mitarbeitende)</option>
+        </select>
+      </div>
+      <button class="btn" id="btn-scope-confirm">Firma betreten →</button>
+    </div>
+  </section>
+
   <section id="screen-game" class="screen hidden">
     <div id="game-wrap">
       <canvas id="game-canvas"></canvas>
