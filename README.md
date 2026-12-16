@@ -6,6 +6,8 @@ herunterladbaren Word-Dokumenten, unveränderlichem Hash-Log und Rollen-Gameplay
 
 **Konzeption des Multi-Account-/Live-Spiels:** siehe [`docs/KONZEPT.md`](docs/KONZEPT.md)
 (Game Design), [`docs/ARCHITEKTUR.md`](docs/ARCHITEKTUR.md) (Technik),
+[`docs/ROLLEN-RECHTE.md`](docs/ROLLEN-RECHTE.md) (Rechte-Matrix, Meldewesen,
+Connector-Onboarding mit Mock-Prinzip),
 [`docs/MMO-PARALLELEN.md`](docs/MMO-PARALLELEN.md) (WoW/Minecraft-Mapping,
 Real-Life-Consequences via Connectors, Steam & Federation) und
 [`docs/ROADMAP.md`](docs/ROADMAP.md) (Phasenplan).

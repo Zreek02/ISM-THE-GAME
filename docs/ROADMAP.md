@@ -16,10 +16,14 @@
 
 ## Phase 1 – Konzeption abschließen (aktuell)
 
-- [ ] Konzept- & Architektur-Dokument reviewen (docs/KONZEPT.md, docs/ARCHITEKTUR.md)
-- [ ] Rollen-Sichten final definieren (wer sieht/was, Rechte-Matrix)
+- [x] Konzept- & Architektur-Dokument reviewen (docs/KONZEPT.md, docs/ARCHITEKTUR.md)
+- [x] Rollen-Sichten final definieren: docs/ROLLEN-RECHTE.md (Rechte-Matrix,
+      Meldewesen „nur mit Vorschlägen", Connector-Onboarding mit 4-Augen-Freigabe,
+      Mock-Connector-Prinzip „theoretisch funktionsfähig, simulierter Transport")
 - [ ] Event-Katalog: jedes Spielevent → Log-Event + ggf. Broadcast (Namenskonvention)
+      (Vorarbeit steht in ARCHITEKTUR.md Abschnitt 4)
 - [ ] Datenmodell-Skizze für M1–M5 (Account, Firma, Aufgabe, Dokument, Log)
+      (Vorarbeit steht in ARCHITEKTUR.md Abschnitt 5)
 
 ## Phase 2 – Risiko & Minigame-Logik (spielbar, ohne Server)
 
