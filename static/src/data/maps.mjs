@@ -1,11 +1,12 @@
-/* ISM – THE GAME: Welt (Karten, Tiles, NPCs)
+/* ISM – THE GAME: Weltdaten (Karten, Tiles, NPCs)
    Tile-Legende: '#' Wand, 'W' Fenster, 'G' Gras, 'R' Asphalt, 'T' Baum,
    'F' Zaun, '.' Boden, 'C' Teppich, 'S' Serverrack, 'B' Schreibtisch,
    'P' Pflanze, '@' Spawn, 'd'/'u'/'y' Türen/Treppen (Ziele pro Karte unten)
-   NPCs: M Geschäftsführung, H HR, I IT, E Einkauf, K Krisenstab,
-         V Empfang, X Unbekannte Person, Z Mülltonne, Y Serverraum-Checkpunkt */
+   NPCs: M Geschäftsführung, H HR, I IT, E Einkauf, K Krisenstab, Q Organigramm,
+         V Empfang, X Unbekannte Person, Z Mülltonne, Y Serverraum-Checkpunkt,
+         O SoA-Ablage, A Technik-Workshop, N QMB, W Auditor/in, J Bereichs-Ablage */
 
-const TILE = {
+export const TILE = {
   "#": { solid: true, color: "#4a4f57" },
   W: { solid: true, color: "#2a4d69" },
   G: { solid: false, color: "#1d3f1d" },
@@ -23,18 +24,18 @@ const TILE = {
   y: { solid: false, color: "#5d6b8a", emoji: "⬇️" },
 };
 
-const ENTITIES = {
+export const ENTITIES = {
   M: { emoji: "👔", label: "Geschäftsführung", action: "management", bg: "C" },
   H: { emoji: "🧑‍💼", label: "HR-Leitung", action: "hr", bg: "C" },
   I: { emoji: "🖥️", label: "IT-Leitung", action: "it", bg: "C" },
   E: { emoji: "📦", label: "Einkaufsleitung", action: "suppliers", bg: "C" },
   K: { emoji: "📈", label: "Krisenstab", action: "bia", bg: "C" },
+  Q: { emoji: "🧭", label: "Organigramm – Rollen & RACI", action: "orgchart", bg: "C" },
   V: { emoji: "🛎️", label: "Empfang", action: "reception", bg: "." },
   X: { emoji: "🕶️", label: "Unbekannte Person", action: "stranger", bg: "R" },
   Z: { emoji: "🗑️", label: "Mülltonne (Papier)", action: "dumpster", bg: "G" },
   Y: { emoji: "🧯", label: "Serverraum-Checkpunkt", action: "serverroom", bg: "." },
   O: { emoji: "🗂️", label: "ISMS-Ablage – Statement of Applicability", action: "soa", bg: "C" },
-  Q: { emoji: "🧭", label: "Organigramm – Rollen & RACI", action: "orgchart", bg: "C" },
   A: { emoji: "🛠️", label: "Technik-Workshop – Action-Items verbauen", action: "workshop", bg: "C" },
   N: { emoji: "📐", label: "QMB – Qualitätsmanagement (ISO 9001)", action: "qmb", bg: "C" },
   W: { emoji: "🎓", label: "Externe(r) Auditor/in", action: "externalaudit", bg: "C" },
@@ -42,7 +43,7 @@ const ENTITIES = {
 };
 
 /* Türkarten: char -> Zielkarte */
-const DOORS = {
+export const DOORS = {
   outside: { d: "lobby" },
   lobby: { d: "outside", u: "floor1", y: "serverroom" },
   floor1: { d: "lobby", u: "floor2" },
@@ -50,19 +51,19 @@ const DOORS = {
   serverroom: { d: "lobby" },
 };
 
-const MAPS = {
+export const MAPS = {
   outside: {
-    name: "Außenbereich – Muster GmbH",
+    name: "Außenbereich – Firmengelände",
     width: 24,
     rows: [
       "FFFFFFFFFFFFFFFFFFFFFFFF",
-      "FGGGGGGGGGJGGGGGGGGGGGGF",
+      "FGGGGGGGGGGGGGGGGGGGGGGF",
       "FGRRXRRRRRRRRRRRRRRRRRRF",
       "FGRTRRRRRRRRRRRRRRRRRRRF",
       "FG@RRRRRRRRRRRRRRRRRRRRF",
       "FGRTRRRRRRRRRRRRRRRRRRRF",
       "FGRRRRRRRRRRRRRRRRRRRRRF",
-      "FGGGGGGGGGGGGGGGGGGGGGGF",
+      "FGGGGGGGGGJGGGGGGGGGGGGF",
       "FGGGGGGGGGGGGGGGGGGGGZGF",
       "F###################d#F",
       "F####################F",
@@ -78,8 +79,8 @@ const MAPS = {
       "#.V........#.......#",
       "#..B.......#.......#",
       "#..........#.......#",
-      "#....CC....#.......#",
       "#....CC....#...J...#",
+      "#....CC....#.......#",
       "#..........#..PP...#",
       "#...u......#...y...#",
       "#..........#.......#",
@@ -142,7 +143,7 @@ const MAPS = {
 };
 
 /* Karten normalisieren (Breite auffüllen, Entities extrahieren) */
-const world = {};
+export const world = {};
 for (const [id, def] of Object.entries(MAPS)) {
   const rows = def.rows.map((r) => r.padEnd(def.width, "#").slice(0, def.width));
   const entities = [];
@@ -155,8 +156,19 @@ for (const [id, def] of Object.entries(MAPS)) {
   world[id] = { id, name: def.name, rows, entities, w: def.width, h: rows.length };
 }
 
-function tileAt(map, x, y) {
+export function tileAt(map, x, y) {
   if (x < 0 || y < 0 || y >= map.h || x >= map.w) return TILE["#"];
   const ch = map.rows[y][x];
   return ENTITIES[ch] ? { solid: true } : TILE[ch] || TILE["#"];
 }
+
+export function findSpawn(mapId) {
+  const map = world[mapId];
+  for (let y = 0; y < map.h; y++) {
+    const x = map.rows[y].indexOf("@");
+    if (x >= 0) return { x, y };
+  }
+  return { x: 1, y: 1 };
+}
+
+export const TILE_SIZE = 32;

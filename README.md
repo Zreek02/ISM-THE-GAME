@@ -61,8 +61,27 @@ mit einem Klick übernehmen.
 ```
 server.py          # Flask-Backend: statische Dateien + Dokumentgenerierung (python-docx)
 requirements.txt   # Python-Abhängigkeiten
-static/            # Frontend (HTML/CSS/JS): world.js (Karten/Tiles), game.js (Spiel-Logik)
-.github/workflows/ # CI: automatisches Demo-Deployment auf GitHub Pages
+static/            # Frontend
+  src/main.mjs           # Bootstrap: Phaser + UI-Verdrahtung
+  src/scene/             # Phaser-Welt-Szene (Bewegung, Kollision, Interaktion)
+  src/core/state.mjs     # Spielzustand, Definitionen (Normen, Items, SoA, Audits), Save/Load
+  src/data/maps.mjs      # Karten, Tiles, NPCs (top-down, Kartengröße via Strings)
+  src/data/content.mjs   # Quest-Dialoge (HR, IT, SoA, RACI, Audits, ...)
+  src/ui/ui.mjs          # DOM-UI: Screens, Overlay, Inventar, Auditplan, Postfach
+  vendor/phaser.min.js   # Phaser 3 (lokal, offline-fähig)
+  assets/                # Pixel-Art (Charaktere, Zertifikat, Icons)
+tests/world.test.mjs     # Welttest: Türen, Spawns, Entities (node tests/world.test.mjs)
+.github/workflows/       # CI: automatisches Demo-Deployment auf GitHub Pages
+```
+
+## Engine
+
+Das Spiel läuft auf **Phaser 3** (lokal eingebunden, kein CDN nötig) mit modularem ES-Module-Frontend:
+Weltdaten, Zustand, Inhalt und UI sind getrennt – neue Karten und Quests sind reine Datenpflege.
+Der Welttest prüft bei jedem Lauf Türen, Spawns und NPCs automatisch:
+
+```bash
+node tests/world.test.mjs
 ```
 
 ## Roadmap
